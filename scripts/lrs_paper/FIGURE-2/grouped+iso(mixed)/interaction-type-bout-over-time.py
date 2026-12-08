@@ -81,10 +81,7 @@ plt.show()
 
 
 #### BOUT FREQUENCY OVER TIME - NORMALISED BY PAIR AVAILABILITY
-# same logic as proportion-contact-time-GS.ipynb:
-# 10 GH-GH, 25 GH-SI, 10 SI-SI possible pairs (45 total)
-# normalised = (share of bouts in bin that are this type) / (share of pairs that are this type)
-# 1 = random mixing; >1 = preferred; <1 = avoided
+
 N_PAIRS = {'GH-GH': 10, 'GH-SI': 25, 'SI-SI': 10}
 TOTAL_PAIRS = sum(N_PAIRS.values())
 

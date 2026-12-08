@@ -22,16 +22,10 @@ PALETTE = {
 HUE_ORDER = ["GH-GH", "GH-SI", "SI-SI"]
 
 
-def holm_correct(p_values):
+def bonferroni_correct(p_values):
+    """Bonferroni: multiply each p by the number of comparisons, cap at 1."""
     p_values = np.asarray(p_values)
-    order = np.argsort(p_values)
-    adjusted = np.empty(len(p_values))
-    previous = 0
-    for rank, index in enumerate(order):
-        corrected = p_values[index] * (len(p_values) - rank)
-        previous = max(previous, corrected)
-        adjusted[index] = min(previous, 1)
-    return adjusted
+    return np.minimum(p_values * len(p_values), 1)
 
 
 def pval_to_stars(p):
@@ -96,16 +90,16 @@ def print_repeated_measures_stats(data, value_col, label, fill_missing=None):
         })
 
     stats_table = pd.DataFrame(results)
-    stats_table['p_holm'] = holm_correct(stats_table['p_value'])
+    stats_table['p_bonf'] = bonferroni_correct(stats_table['p_value'])
 
-    print('Pairwise Wilcoxon signed-rank tests (Holm-corrected):')
+    print('Pairwise Wilcoxon signed-rank tests (Bonferroni-corrected):')
     print(stats_table.to_string(index=False))
 
     return data, stats_table
 
 
 def add_wilcoxon_brackets(ax, stats_table, group_order):
-    """Draw Holm-corrected Wilcoxon signed-rank significance brackets on ax."""
+    """Draw Bonferroni-corrected Wilcoxon signed-rank significance brackets on ax."""
     x_pos = {g: i for i, g in enumerate(group_order)}
 
     # Draw shorter (adjacent) brackets lower, spanning ones higher
@@ -122,7 +116,7 @@ def add_wilcoxon_brackets(ax, stats_table, group_order):
 
     for _, row in rows.iterrows():
         x1, x2 = x_pos[row['group_a']], x_pos[row['group_b']]
-        label = pval_to_stars(row['p_holm'])
+        label = pval_to_stars(row['p_bonf'])
         ax.plot([x1, x1, x2, x2], [y, y + tip_h, y + tip_h, y],
                 lw=1.2, c='black', clip_on=False)
         ax.text((x1 + x2) / 2, y + tip_h + step * 0.04, label,

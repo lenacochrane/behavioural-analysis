@@ -12,8 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-df = pd.read_csv('/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/sensory/23129/2026-06-26_15-28-01_td8_23129.csv')
+df = pd.read_csv('/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/agarose-plates/group-housed/fed-starved/2026-11-24_12-23-14_td13.csv')
 print(df['track'].unique())
+
+
+
 
 
 track_gaps = {}
@@ -65,6 +68,10 @@ df['displacement'] = df.groupby('track').apply(
 
 
 
+
+
+
+
 jumped_tracks = df[df['displacement'] > 30][['frame_idx', 'track', 'displacement']]
 print(jumped_tracks)
 
@@ -110,8 +117,8 @@ print(df.head())
 
 # %% CSV -> FEATHER AND SLP
 
+df.to_feather('/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/agarose-plates/group-housed/fed-starved/2026-11-24_12-23-14_td13.feather')
 
-df.to_feather('/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/sensory/23129/2026-06-26_15-28-01_td8_23129.tracks.feather')
 
 
 

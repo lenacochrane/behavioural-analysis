@@ -28,10 +28,52 @@ df2['condition'] = 'SI'
 
 df = pd.concat([df1, df2], ignore_index=True)
 
-bins = list(range(0, 90, 1))  # [0, 10, 20, ..., 100]
+bins = np.arange(0, 90.5, 0.5)
 df['bin'] = pd.cut(df['head_distance'], bins, include_lowest=True) #body-body ; closest_node_distance ; head_distance
 df['bin_right'] = df['bin'].apply(lambda x: x.right).astype(float)
 
+
+df = df[df['bin_right'] >= 1]  
+
+
+# ===================== RAW SPEED (not normalised) =====================
+
+df_plot_raw = (
+    df.groupby(['condition', 'filename', 'bin_right'], as_index=False)['speed_tail']
+      .mean()
+)
+
+df_plot_raw = df_plot_raw[df_plot_raw['bin_right'] <= 10]
+
+plt.figure(figsize=(2, 2))
+
+ax = sns.lineplot(
+    data=df_plot_raw,
+    x='bin_right',
+    y='speed_tail',
+    hue='condition',
+    errorbar=('ci', 95), palette=PALETTE, hue_order=HUE_ORDER)
+
+plt.xlim(0,10)
+plt.ylim(0.5, 1.1)
+plt.xlabel('Nearest Neighbour Distance From Head (mm)', fontsize=14)
+plt.ylabel('Speed (mm/s)', fontsize=14)
+plt.subplots_adjust(wspace=0.3, hspace=0.4)
+
+ax.legend(
+    title=None,
+    frameon=False,
+    fontsize=11,
+    loc='upper right'
+)
+
+sns.despine()
+plt.savefig('/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/FIGURE-2/group-v-iso/nearest-neighbour-distance-speed-raw.pdf', format='pdf', bbox_inches='tight')
+
+plt.close()
+
+
+# ===================== NORMALISED SPEED =====================
 
 baseline = (
     df[(df['bin_right'] >= 10) & (df['bin_right'] < 20)]
@@ -49,6 +91,8 @@ df_plot = (
     df.groupby(['condition', 'filename', 'bin_right'], as_index=False)['speed_norm']
       .mean()
 )
+
+df_plot = df_plot[df_plot['bin_right'] <= 10]
 
 plt.figure(figsize=(2, 2))
 
@@ -74,6 +118,6 @@ ax.legend(
 )
 
 sns.despine()
-plt.savefig('/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/FIGURE-2/Group-V-Iso/nearest-neighbour-distance-speed.pdf', format='pdf', bbox_inches='tight')
+plt.savefig('/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/FIGURE-2/group-v-iso/nearest-neighbour-distance-speed.pdf', format='pdf', bbox_inches='tight')
 
 plt.close()

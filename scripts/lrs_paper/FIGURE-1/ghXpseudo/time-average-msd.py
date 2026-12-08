@@ -13,9 +13,8 @@ mpl.rcParams['font.family'] = 'sans-serif'
 mpl.rcParams['font.sans-serif'] = ['Arial']
 
 PALETTE = {
-    "GH": 'steelblue',     
-    "PSEUDO": 'skyblue'}
-
+    "GH": '#50859f',     
+    "PSEUDO": '#b3b3b3'}
 HUE_ORDER = ["GH", "PSEUDO"]
 
 
@@ -45,7 +44,7 @@ for label in ax.get_xticklabels() + ax.get_yticklabels():
 
 plt.tight_layout(rect=[0, 0, 1, 0.95])
 
-plt.savefig('/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/ghXpseudo/time_average_msd.pdf', format='pdf', bbox_inches='tight')
+plt.savefig('/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/FIGURE-1/ghXpseudo/time_average_msd.pdf', format='pdf', bbox_inches='tight')
 
 
 # Show the plot

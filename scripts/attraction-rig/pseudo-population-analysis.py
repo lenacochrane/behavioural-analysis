@@ -2025,7 +2025,7 @@ def perform_analysis(directory):
     # analysis.shorten(frame=600)
     analysis.digging_mask()
 
-    # analysis.distance_from_centre()
+    analysis.distance_from_centre()
     # analysis.euclidean_distance()
     # analysis.speed()
     # analysis.acceleration()
@@ -2052,7 +2052,7 @@ def perform_analysis(directory):
     # analysis.individual_approach_responses(10)
 
     # analysis.individual_approach_responses_consistent_approach_angle(10)
-    analysis.probability_of_contact()
+    # analysis.probability_of_contact()
 
     # analysis.interaction_type_bout()
 

@@ -53,7 +53,7 @@ df["speed_norm"] = df["speed_tail"] / df["mean_speed_10_20"]
 ## DISTANCE BINS 1-5 MM
 df = df[(df["closest_node_distance"] > 1) & (df["closest_node_distance"] <= 5)].copy()
 
-bins = np.arange(1, 5.1, 1.0)
+bins = np.arange(1, 5.01, 0.5)  # 0.5 mm bins: 1-1.5, 1.5-2, ... 4.5-5
 df["bin"] = pd.cut(df["closest_node_distance"], bins, include_lowest=True, right=True)
 df["bin_center"] = df["bin"].apply(lambda x: x.mid).astype(float)
 

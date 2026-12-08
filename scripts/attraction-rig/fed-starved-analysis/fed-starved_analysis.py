@@ -69,7 +69,7 @@ class FedStarvedAnalysis:
             self.track_data[track_file] = df # update the track data 
 
         self.use_shorten = True
-        self.shorten_duration = frame  # e.g., 600
+        # shorten_duration stays None so output file names are unchanged (no _<frame> suffix)
 
         
     ### METHOD DIGGING_MASK: FILTERS FOR NON-DIGGING LARVAE
@@ -248,31 +248,51 @@ class FedStarvedAnalysis:
                 print(f"Conversion applied for {track_file} with conversion factor: {conversion_factor:.3f}")
 
     
-    # METHOD FILTERING_FILES: KEEPS FILES WHERE THE TWO LARVAE COME CLOSE ENOUGH
+    # METHOD FILTERING_FILES: KEEPS FILES THAT PASS THE CHOSEN FILTER
+    # filtering_for='touching': keeps files where any node (head/body/tail) of one larva
+    # comes within node_contact_threshold mm (<=) of any node of the other larva
+    #
+    # included_files.csv also records, for every file (kept or not):
+    #   min_node_node_distance_mm : closest any node - any node distance in the video
+    #   within_5mm                : any node-node distance <= proximity_threshold mm at any point
+    #   left / left_frame         : first frame with fewer than 2 larvae (run after digging_mask,
+    #                               so a digging larva counts as gone)
+    #   outcome                   : touched          - passed the touching filter
+    #                               left_after_5mm   - never touched, within 5mm before a larva left
+    #                               left_without_5mm - never touched, not within 5mm before a larva left
+    #                               stayed_no_touch  - never touched, both larvae there until the end
 
-    def filtering_files(self, head_node_threshold=5, node_contact_threshold=1):
+    def filtering_files(self, filtering_for='touching', node_contact_threshold=1, proximity_threshold=5):
+
+        valid_filters = ['touching']
+        if filtering_for not in valid_filters:
+            raise ValueError(f"Unknown filtering_for='{filtering_for}'. Options: {valid_filters}")
 
         results = []
         included_track_files = []
         included_matching_pairs = []
 
-        def below_threshold(values, threshold, inclusive=False):
-            values = np.asarray(values, dtype=float)
-            values = values[np.isfinite(values)]
-            if values.size == 0:
-                return False
-            if inclusive:
-                return bool(np.min(values) <= threshold)
-            return bool(np.min(values) < threshold)
-
         for match in self.matching_pairs:
             track_file = match['track_file']
             df = self.track_data[track_file].copy()
 
-            head_to_any_node_within_5mm = False
-            any_node_node_contact_within_1mm = False
+            passed_filter = False
+            min_distance = np.nan
+            within_proximity = False
+            within_proximity_before_left = False
+            left_frame = None
 
             if not df.empty:
+                # leaving: first frame with fewer than 2 larvae (frames with no rows count as 0 larvae)
+                larvae_per_frame = (
+                    df.groupby('frame')['track_id'].nunique()
+                      .reindex(range(int(df['frame'].min()), int(df['frame'].max()) + 1), fill_value=0)
+                )
+                fewer_than_two = larvae_per_frame[larvae_per_frame < 2]
+                if not fewer_than_two.empty:
+                    left_frame = int(fewer_than_two.index[0])
+
+                # only use frames where exactly two larvae are present
                 df = df.sort_values(['frame', 'track_id'])
                 row_counts = df.groupby('frame')['track_id'].transform('size')
                 track_counts = df.groupby('frame')['track_id'].transform('nunique')
@@ -294,36 +314,53 @@ class FedStarvedAnalysis:
                         second_larvae[['x_tail', 'y_tail']].to_numpy(dtype=float),
                     ], axis=1)
 
-                    head_1 = nodes_1[:, 0, :]
-                    head_2 = nodes_2[:, 0, :]
-                    head_1_to_nodes_2 = np.linalg.norm(nodes_2 - head_1[:, None, :], axis=2)
-                    head_2_to_nodes_1 = np.linalg.norm(nodes_1 - head_2[:, None, :], axis=2)
+                    if filtering_for == 'touching':
+                        node_node_distances = np.linalg.norm(
+                            nodes_1[:, :, None, :] - nodes_2[:, None, :, :],
+                            axis=3
+                        ).ravel()
+                        node_node_distances = node_node_distances[np.isfinite(node_node_distances)]
+                        passed_filter = bool(
+                            node_node_distances.size > 0
+                            and node_node_distances.min() <= node_contact_threshold
+                        )
 
-                    head_to_any_node_within_5mm = below_threshold(
-                        np.concatenate([
-                            head_1_to_nodes_2.ravel(),
-                            head_2_to_nodes_1.ravel(),
-                        ]),
-                        head_node_threshold,
-                        inclusive=True
-                    )
-
-                    node_node_distances = np.linalg.norm(
+                    # extra columns: closest node-node distance per frame (frames in df_two order)
+                    frame_distances = np.linalg.norm(
                         nodes_1[:, :, None, :] - nodes_2[:, None, :, :],
                         axis=3
-                    )
-                    any_node_node_contact_within_1mm = below_threshold(
-                        node_node_distances.ravel(),
-                        node_contact_threshold
-                    )
+                    ).reshape(len(nodes_1), -1)
+                    frame_distances = np.where(np.isfinite(frame_distances), frame_distances, np.inf)
+                    frame_min = frame_distances.min(axis=1)
+                    frames_two = df_two['frame'].to_numpy()[::2]
 
-            passed_filter = head_to_any_node_within_5mm or any_node_node_contact_within_1mm
+                    if np.isfinite(frame_min).any():
+                        min_distance = float(frame_min.min())
+                    within_proximity = bool((frame_min <= proximity_threshold).any())
+
+                    if left_frame is not None:
+                        before_left = frames_two < left_frame
+                    else:
+                        before_left = np.ones(len(frames_two), dtype=bool)
+                    within_proximity_before_left = bool((frame_min[before_left] <= proximity_threshold).any())
+
+            if passed_filter:
+                outcome = 'touched'
+            elif left_frame is not None:
+                outcome = (f'left_after_{proximity_threshold}mm' if within_proximity_before_left
+                           else f'left_without_{proximity_threshold}mm')
+            else:
+                outcome = 'stayed_no_touch'
 
             results.append({
                 'file_name': track_file,
+                'filtering_for': filtering_for,
                 'passed_filter': 'Y' if passed_filter else 'N',
-                'head_to_any_node_within_5mm': 'Y' if head_to_any_node_within_5mm else 'N',
-                'any_node_node_contact_within_1mm': 'Y' if any_node_node_contact_within_1mm else 'N',
+                'min_node_node_distance_mm': min_distance,
+                f'within_{proximity_threshold}mm': 'Y' if within_proximity else 'N',
+                'left': 'Y' if left_frame is not None else 'N',
+                'left_frame': left_frame,
+                'outcome': outcome,
             })
 
             if passed_filter:
@@ -331,6 +368,8 @@ class FedStarvedAnalysis:
                 included_matching_pairs.append(match)
 
         included_files = pd.DataFrame(results)
+        if not included_files.empty:
+            included_files['left_frame'] = included_files['left_frame'].astype('Int64')
         included_files.to_csv(os.path.join(self.directory, "included_files.csv"), index=False)
 
         self.track_files = included_track_files
@@ -341,9 +380,360 @@ class FedStarvedAnalysis:
         }
 
         print(f"Saved included files filter to: {os.path.join(self.directory, 'included_files.csv')}")
-        print(f"Included {len(included_track_files)} of {len(results)} files after filtering.")
+        print(f"Included {len(included_track_files)} of {len(results)} files after filtering ({filtering_for}).")
+        if not included_files.empty:
+            print(included_files['outcome'].value_counts().to_string())
 
         return included_files
+
+
+
+    # METHOD FIRST_INTERACTION: FINDS THE FIRST INTERACTION BETWEEN THE TWO LARVAE IN EACH FILE
+
+    def first_interaction(self, contact_threshold=1, end_threshold=1.5):
+
+        """
+        For each file, find the first interaction between the two larvae.
+        - starts on the first frame where any node-node distance is < contact_threshold (mm)
+        - ends once every node-node distance is > end_threshold (mm)
+        - frames without both larvae (e.g. removed by digging_mask) are skipped,
+          they do not end the interaction
+        Output: one row per file with the start frame, duration and the initial
+        node-node type (closest node pair on the first contact frame)
+        """
+
+        parts = ['head', 'body', 'tail']
+        rows = []
+
+        for match in self.matching_pairs:
+            track_file = match['track_file']
+            df = self.track_data[track_file]
+
+            result = {
+                'file': track_file,
+                'track_1': np.nan,
+                'track_2': np.nan,
+                'start_frame': np.nan,
+                'end_frame': np.nan,
+                'duration_frames': np.nan,
+                'initial_type': None,
+                'track_1_node': None,
+                'track_2_node': None,
+                'initial_distance': np.nan,
+                'ended_by_video_end': np.nan,
+            }
+
+            # only use frames where exactly two larvae are present
+            df = df.sort_values(['frame', 'track_id'])
+            row_counts = df.groupby('frame')['track_id'].transform('size')
+            track_counts = df.groupby('frame')['track_id'].transform('nunique')
+            df_two = df[(row_counts == 2) & (track_counts == 2)]
+
+            if df_two.empty:
+                print(f"No frames with two larvae for {track_file}")
+                rows.append(result)
+                continue
+
+            # sorted by frame then track_id, so rows alternate larva 1 / larva 2
+            larva_1 = df_two.iloc[0::2]
+            larva_2 = df_two.iloc[1::2]
+            frames = larva_1['frame'].to_numpy()
+
+            nodes_1 = np.stack([larva_1[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+            nodes_2 = np.stack([larva_2[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+
+            # all 9 node-node distances per frame (larva 1 node x larva 2 node)
+            dists = np.linalg.norm(nodes_1[:, :, None, :] - nodes_2[:, None, :, :], axis=3)
+            dists = np.where(np.isfinite(dists), dists, np.inf).reshape(len(frames), 9)
+            min_dist = dists.min(axis=1)
+            min_idx = dists.argmin(axis=1)
+            valid = np.isfinite(min_dist)
+
+            # ---- start: first frame with any node-node < contact_threshold ----
+            contact = min_dist < contact_threshold
+            if not contact.any():
+                print(f"No interaction for {track_file}")
+                rows.append(result)
+                continue
+
+            start = int(np.argmax(contact))
+            node_1 = parts[min_idx[start] // 3]
+            node_2 = parts[min_idx[start] % 3]
+
+            # ---- end: first later frame where every node-node > end_threshold ----
+            separated = valid & (min_dist > end_threshold)
+            separated[:start + 1] = False
+
+            if separated.any():
+                end_exclusive = int(np.argmax(separated))
+                ended_by_video_end = False
+            else:
+                end_exclusive = len(frames)
+                ended_by_video_end = True
+
+            # last frame (with both larvae) still in the interaction
+            in_bout = np.where(valid[start:end_exclusive])[0]
+            end = start + int(in_bout[-1])
+
+            result.update({
+                'track_1': larva_1['track_id'].iloc[start],
+                'track_2': larva_2['track_id'].iloc[start],
+                'start_frame': frames[start],
+                'end_frame': frames[end],
+                'duration_frames': frames[end] - frames[start] + 1,
+                'initial_type': '_'.join(sorted([node_1, node_2])),
+                'track_1_node': node_1,
+                'track_2_node': node_2,
+                'initial_distance': min_dist[start],
+                'ended_by_video_end': ended_by_video_end,
+            })
+            rows.append(result)
+
+        first_df = pd.DataFrame(rows)
+
+        suffix = f"_{self.shorten_duration}" if self.shorten_duration is not None else ""
+        filename = f"first_interaction_{contact_threshold}mm{suffix}.csv"
+        first_df.to_csv(os.path.join(self.directory, filename), index=False)
+        print(f"Saved first interactions to: {os.path.join(self.directory, filename)}")
+
+        return first_df
+
+
+
+
+    # METHOD POST_FIRST_INTERACTION: EACH LARVA, FRAME BY FRAME, AROUND THE FIRST CONTACT
+    # frame 0 = first frame where any node-node distance is < contact_threshold mm (same test as first_interaction)
+    # one row per frame per larva from -window to +window frames (1 frame = 1 s)
+    # run after digging_mask + conversion
+
+    def post_first_interaction(self, contact_threshold=1, window=20):
+
+        """
+        For each file, find the first contact (frame 0) and follow both larvae from
+        -window to +window frames around it. One row per frame per larva.
+
+        Fixed for the whole event:
+            initial_type       - closest node pair on frame 0 (e.g. head_tail)
+            own_node_at_0      - this larva's node in that pair
+            partner_node_at_0  - the other larva's node in that pair
+
+        Frame by frame:
+            touching                    - any node-node distance < contact_threshold
+            current_type                - closest node pair while touching (None when not touching)
+            speed                       - body displacement since the previous frame (mm/frame = mm/s at 1 fps)
+            dist_initial_nodes          - distance between the two nodes that touched on frame 0
+            min_dist                    - closest node-node distance between the two larvae
+            approach_angle              - angle between this larva's body->head vector and the vector from
+                                          its head to the other larva's closest node (0 deg = pointing at it)
+            approach_angle_touched_node - same, but to the other larva's node that touched on frame 0
+            x_/y_ head, body, tail      - this larva's node coordinates (mm)
+
+        Frames where a larva is missing (e.g. removed by digging_mask) or outside the
+        video stay in the table with NaN measures; both_present says which frames these are.
+        """
+
+        parts = ['head', 'body', 'tail']
+        pair_names = [(p1, p2) for p1 in parts for p2 in parts]   # larva a node x larva b node
+        condition = os.path.basename(os.path.normpath(self.directory))
+        rows = []
+
+        def approach_angle(own, target_x, target_y):
+            # own body->head vs own head->target, in degrees
+            v1_x = own['x_head'] - own['x_body']
+            v1_y = own['y_head'] - own['y_body']
+            v2_x = target_x - own['x_head']
+            v2_y = target_y - own['y_head']
+            dot = v1_x * v2_x + v1_y * v2_y
+            mag = np.hypot(v1_x, v1_y) * np.hypot(v2_x, v2_y)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                cos = np.clip(np.where(mag > 0, dot / mag, np.nan), -1, 1)
+            return np.degrees(np.arccos(cos))
+
+        for match in self.matching_pairs:
+            track_file = match['track_file']
+            df = self.track_data[track_file]
+            df = df.dropna(subset=['frame', 'track_id']).drop_duplicates(subset=['frame', 'track_id'])
+
+            # ---- frame 0: same rule as first_interaction (frames with exactly two larvae) ----
+            df = df.sort_values(['frame', 'track_id'])
+            row_counts = df.groupby('frame')['track_id'].transform('size')
+            df_two = df[row_counts == 2]
+
+            if df_two.empty:
+                print(f"No frames with two larvae for {track_file}")
+                continue
+
+            larva_1 = df_two.iloc[0::2]
+            larva_2 = df_two.iloc[1::2]
+            nodes_1 = np.stack([larva_1[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+            nodes_2 = np.stack([larva_2[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+            dists = np.linalg.norm(nodes_1[:, :, None, :] - nodes_2[:, None, :, :], axis=3)
+            dists = np.where(np.isfinite(dists), dists, np.inf).reshape(len(larva_1), 9)
+            contact = dists.min(axis=1) < contact_threshold
+
+            if not contact.any():
+                print(f"No interaction for {track_file}")
+                continue
+
+            start = int(np.argmax(contact))
+            frame_0 = larva_1['frame'].iloc[start]
+            track_a = larva_1['track_id'].iloc[start]
+            track_b = larva_2['track_id'].iloc[start]
+            node_a, node_b = pair_names[int(dists[start].argmin())]
+            initial_type = '_'.join(sorted([node_a, node_b]))
+
+            # ---- both larvae on every frame of the window (+1 frame before, for speed) ----
+            frames = np.arange(frame_0 - window - 1, frame_0 + window + 1)
+            cols = [f'{c}_{p}' for p in parts for c in ('x', 'y')]
+            A = df[df['track_id'] == track_a].set_index('frame')[cols].reindex(frames)
+            B = df[df['track_id'] == track_b].set_index('frame')[cols].reindex(frames)
+
+            # all 9 node-node distances per frame
+            D = np.column_stack([
+                np.hypot(A[f'x_{p1}'] - B[f'x_{p2}'], A[f'y_{p1}'] - B[f'y_{p2}'])
+                for p1, p2 in pair_names
+            ])
+            both_present = ~np.isnan(D).all(axis=1)
+            D_inf = np.where(np.isnan(D), np.inf, D)
+            min_dist = np.where(both_present, D_inf.min(axis=1), np.nan)
+            closest = D_inf.argmin(axis=1)
+
+            touching = pd.array(np.where(both_present, min_dist < contact_threshold, pd.NA), dtype='boolean')
+            current_type = [
+                '_'.join(sorted(pair_names[k])) if t is True else None
+                for k, t in zip(closest, touching.to_numpy(dtype=object, na_value=None))
+            ]
+            dist_initial_nodes = np.hypot(A[f'x_{node_a}'] - B[f'x_{node_b}'],
+                                          A[f'y_{node_a}'] - B[f'y_{node_b}']).to_numpy()
+
+            # each larva, from its own point of view
+            for track, own, other, own_node, partner_node in [
+                (track_a, A, B, node_a, node_b),
+                (track_b, B, A, node_b, node_a),
+            ]:
+                own_present = own['x_body'].notna().to_numpy()
+
+                # speed: body step from the previous frame (consecutive frames only)
+                speed = np.hypot(own['x_body'].diff(), own['y_body'].diff()).to_numpy()
+
+                # other larva's node closest to this larva's head
+                other_x = np.column_stack([other[f'x_{p}'] for p in parts])
+                other_y = np.column_stack([other[f'y_{p}'] for p in parts])
+                head_d = np.hypot(other_x - own['x_head'].to_numpy()[:, None],
+                                  other_y - own['y_head'].to_numpy()[:, None])
+                k = np.argmin(np.where(np.isnan(head_d), np.inf, head_d), axis=1)
+                idx = np.arange(len(frames))
+                angle = approach_angle(own, other_x[idx, k], other_y[idx, k])
+                angle_touched = approach_angle(own, other[f'x_{partner_node}'], other[f'y_{partner_node}'])
+
+                event = pd.DataFrame({
+                    'file': track_file,
+                    'condition': condition,
+                    'contact_frame': frame_0,
+                    'frame': frames,
+                    'rel_frame': frames - frame_0,
+                    'track_id': track,
+                    'initial_type': initial_type,
+                    'own_node_at_0': own_node,
+                    'partner_node_at_0': partner_node,
+                    'own_present': own_present,
+                    'both_present': both_present,
+                    'touching': touching,
+                    'current_type': current_type,
+                    'speed': speed,
+                    'dist_initial_nodes': dist_initial_nodes,
+                    'min_dist': min_dist,
+                    'approach_angle': np.asarray(angle, dtype=float),
+                    'approach_angle_touched_node': np.asarray(angle_touched, dtype=float),
+                })
+                for c in cols:   # node coordinates (forward/backward crawling, turning, trajectories)
+                    event[c] = own[c].to_numpy()
+                rows.append(event.iloc[1:])   # drop the extra frame only used for speed
+
+        result = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+        suffix = f"_{self.shorten_duration}" if self.shorten_duration is not None else ""
+        filename = f"post_first_interaction_{contact_threshold}mm_window{window}{suffix}.csv"
+        result.to_csv(os.path.join(self.directory, filename), index=False)
+        print(f"Saved post first interaction to: {os.path.join(self.directory, filename)}")
+
+        return result
+
+
+
+
+    # METHOD ETHOGRAMS: PER FILE AND PER FRAME - ARE THE LARVAE TOUCHING, WHICH NODES, HAS A LARVA LEFT
+    # touching   = any node-node distance <= contact_threshold mm (same test as filtering_files)
+    # touch_type = closest node pair on that frame: head_head, body_head, head_tail, body_body, body_tail, tail_tail
+    # left       = Y when fewer than 2 larvae on that frame (after digging_mask, so digging counts as left)
+    # run after digging_mask + conversion, and BEFORE filtering_files so files that never touched are included
+
+    def ethograms(self, contact_threshold=1):
+
+        parts = ['head', 'body', 'tail']
+        # same order as the 3x3 node-node distances flattened below (larva 1 node x larva 2 node)
+        pair_types = np.array(['_'.join(sorted([a, b])) for a in parts for b in parts], dtype=object)
+
+        ethograms = []
+
+        for match in self.matching_pairs:
+            track_file = match['track_file']
+            df = self.track_data[track_file]
+
+            if df.empty:
+                print(f"No data for {track_file}")
+                continue
+
+            df = df.sort_values(['frame', 'track_id'])
+
+            # every frame of the file, frames with no rows count as 0 larvae
+            all_frames = np.arange(int(df['frame'].min()), int(df['frame'].max()) + 1)
+            n_larvae = df.groupby('frame')['track_id'].nunique().reindex(all_frames, fill_value=0).to_numpy()
+
+            eth = pd.DataFrame({
+                'file': track_file,
+                'frame': all_frames,
+                'left': np.where(n_larvae < 2, 'Y', 'N'),
+                'touching': 'N',
+                'touch_type': pd.Series([None] * len(all_frames), dtype=object),
+                'min_distance_mm': np.nan,
+            })
+
+            # only use frames where exactly two larvae are present
+            row_counts = df.groupby('frame')['track_id'].transform('size')
+            track_counts = df.groupby('frame')['track_id'].transform('nunique')
+            df_two = df[(row_counts == 2) & (track_counts == 2)]
+
+            if not df_two.empty:
+                # sorted by frame then track_id, so rows alternate larva 1 / larva 2
+                larva_1 = df_two.iloc[0::2]
+                larva_2 = df_two.iloc[1::2]
+                frames = larva_1['frame'].to_numpy()
+
+                nodes_1 = np.stack([larva_1[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+                nodes_2 = np.stack([larva_2[[f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+
+                dists = np.linalg.norm(nodes_1[:, :, None, :] - nodes_2[:, None, :, :], axis=3)
+                dists = np.where(np.isfinite(dists), dists, np.inf).reshape(len(frames), 9)
+                min_dist = dists.min(axis=1)
+                min_idx = dists.argmin(axis=1)
+                touching = min_dist <= contact_threshold
+
+                rows = frames - all_frames[0]
+                eth.loc[rows, 'min_distance_mm'] = np.where(np.isfinite(min_dist), min_dist, np.nan)
+                eth.loc[rows, 'touching'] = np.where(touching, 'Y', 'N')
+                eth.loc[rows, 'touch_type'] = np.where(touching, pair_types[min_idx], None)
+
+            ethograms.append(eth)
+
+        ethogram_df = pd.concat(ethograms, ignore_index=True) if ethograms else pd.DataFrame()
+
+        suffix = f"_{self.shorten_duration}" if self.shorten_duration is not None else ""
+        filename = f"ethogram_{contact_threshold}mm{suffix}.csv"
+        ethogram_df.to_csv(os.path.join(self.directory, filename), index=False)
+        print(f"Saved ethograms for {len(ethograms)} files to: {os.path.join(self.directory, filename)}")
+
+        return ethogram_df
 
 
 
@@ -1501,7 +1891,7 @@ class FedStarvedAnalysis:
 
     def trajectory_figures(self, proximity_threshold=1, window=10):
 
-        output_dir = "/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/fed-starved/trajectories/poster"
+        output_dir = "/Users/cochral/repos/behavioural-analysis/plots/lrs_paper/fed-starved/trajectories"
         os.makedirs(output_dir, exist_ok=True)
 
         path_parts = os.path.normpath(self.directory).split(os.sep)
@@ -1761,7 +2151,7 @@ class FedStarvedAnalysis:
                     if trajectory is None:
                         continue
 
-                    if interaction_number == 1 and frame < 1200:
+                    if interaction_number == 1 and frame < 3600: #CHANGE HERE
                         first_trajectories.append({
                             'track_ids': track_ids,
                             'head': trajectory,
@@ -5163,10 +5553,398 @@ class FedStarvedAnalysis:
 
 
 
-    def interaction_type_bout(self):
+    # METHOD HEAD_HEAD_CONTACTS_KINEMATICS_OVER_TIME_NOCONTACTS_2: KINEMATICS BEFORE AND AFTER CONTACT BOUTS THAT INCLUDE A HEAD-HEAD CONTACT
+    # version 2 of head_head_contacts_kinematics_over_time_nocontacts: the windows are anchored to the whole
+    # contact bout instead of to the first head-head frame, so no frame in a window is inside a contact
+    # run after digging_mask + conversion
 
+    def head_head_contacts_kinematics_over_time_nocontacts_2(self, contact_threshold=1, end_threshold=1.5, window=10):
+
+        """
+        1. Contact bouts (any node-node type), same rule as first_interaction:
+           - a bout starts on the first frame where any node-node distance is < contact_threshold (mm)
+           - it ends on the first frame where every node-node distance is > end_threshold (mm)
+           - frames without both larvae, or with a missing node, cannot end a bout
+        2. Windows are anchored to the bout, not to the first head-head frame:
+           - before: the `window` frames up to the bout start, rel_frame -window..-1 (-1 = last frame before touching)
+           - after: the bout end frame + `window` frames, rel_frame 0..window (0 = first frame apart)
+           - a side is only extracted if the frame just before its anchor was tracked for both larvae
+             (onset_observed / end_observed), i.e. the start / end of the bout was actually seen
+        3. Windows are cut short at the neighbouring bout (before_truncated / after_truncated),
+           so frames inside or beyond another contact are never included
+        4. Every bout where head-head is the closest pair (< contact_threshold) on at least one frame is kept.
+           initial_type / starts_head_head give the closest node pair on the first contact frame:
+           filter starts_head_head == True for bouts that began head-head.
+
+        interaction_frame = bout start and no_contact_frame = bout end, so the columns line up with the
+        original method. Everything after the event selection (kinematics, alignment, distances) is unchanged.
+        Output: head_head_contacts_kinematics_over_time_nocontacts_2_ref-window{window}.csv
+        """
+
+        data = []
+
+        parts = ['head', 'body', 'tail']
+
+        def heading_angle(body, head, tail):
+            v1 = np.array(body) - np.array(tail)
+            v2 = np.array(head) - np.array(body)
+
+            if np.linalg.norm(v1) == 0 or np.linalg.norm(v2) == 0:
+                return np.nan
+
+            cos_theta = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
+            cos_theta = np.clip(cos_theta, -1, 1)
+            return np.degrees(np.arccos(cos_theta))
+
+        def compute_speed(row_prev, row_curr, part):
+            dx = row_curr[f'x_{part}'] - row_prev[f'x_{part}']
+            dy = row_curr[f'y_{part}'] - row_prev[f'y_{part}']
+            return np.sqrt(dx*dx + dy*dy)
+
+        def compute_heading_angle(row):
+            body = (row['x_body'], row['y_body'])
+            head = (row['x_head'], row['y_head'])
+            tail = (row['x_tail'], row['y_tail'])
+            return heading_angle(body, head, tail)
+
+        def compute_approach_angle(row_focal, row_other):
+            body_head_vec = np.array([
+                row_focal['x_head'] - row_focal['x_body'],
+                row_focal['y_head'] - row_focal['y_body']
+            ], dtype=float)
+
+            focal_head = np.array([row_focal['x_head'], row_focal['y_head']], dtype=float)
+            other_nodes = np.array([
+                [row_other['x_head'], row_other['y_head']],
+                [row_other['x_body'], row_other['y_body']],
+                [row_other['x_tail'], row_other['y_tail']]
+            ], dtype=float)
+
+            head_to_other_nodes = other_nodes - focal_head
+            distances = np.linalg.norm(head_to_other_nodes, axis=1)
+
+            if np.isnan(distances).all():
+                return np.nan
+
+            closest_vec = head_to_other_nodes[np.nanargmin(distances)]
+
+            if np.isnan(body_head_vec).any() or np.isnan(closest_vec).any():
+                return np.nan
+
+            body_head_mag = np.linalg.norm(body_head_vec)
+            closest_mag = np.linalg.norm(closest_vec)
+
+            if body_head_mag == 0 or closest_mag == 0:
+                return np.nan
+
+            cos_theta = np.dot(body_head_vec, closest_vec) / (body_head_mag * closest_mag)
+            cos_theta = np.clip(cos_theta, -1.0, 1.0)
+            return np.degrees(np.arccos(cos_theta))
+
+        def compute_approach_angle_head(row_focal, row_other):
+            body_head_vec = np.array([
+                row_focal['x_head'] - row_focal['x_body'],
+                row_focal['y_head'] - row_focal['y_body']
+            ], dtype=float)
+
+            head_to_other_head_vec = np.array([
+                row_other['x_head'] - row_focal['x_head'],
+                row_other['y_head'] - row_focal['y_head']
+            ], dtype=float)
+
+            if np.isnan(body_head_vec).any() or np.isnan(head_to_other_head_vec).any():
+                return np.nan
+
+            body_head_mag = np.linalg.norm(body_head_vec)
+            head_to_other_head_mag = np.linalg.norm(head_to_other_head_vec)
+
+            if body_head_mag == 0 or head_to_other_head_mag == 0:
+                return np.nan
+
+            cos_theta = np.dot(body_head_vec, head_to_other_head_vec) / (
+                body_head_mag * head_to_other_head_mag
+            )
+            cos_theta = np.clip(cos_theta, -1.0, 1.0)
+            return np.degrees(np.arccos(cos_theta))
+
+        n_bouts_total = 0
+
+        for match in self.matching_pairs:
+            track_file = match['track_file']
+            df = self.track_data[track_file]
+
+            track_ids = sorted(df['track_id'].unique())
+            if len(track_ids) != 2:
+                continue
+
+            df = df.drop_duplicates(subset=['frame', 'track_id'])
+            df_a = df[df['track_id'] == track_ids[0]].set_index('frame').sort_index()
+            df_b = df[df['track_id'] == track_ids[1]].set_index('frame').sort_index()
+
+            # frames where both larvae are present
+            frames = np.array(sorted(set(df_a.index).intersection(df_b.index)))
+            if len(frames) == 0:
+                continue
+
+            # ---- all 9 node-node distances per frame (larva a node x larva b node) ----
+            nodes_a = np.stack([df_a.loc[frames, [f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+            nodes_b = np.stack([df_b.loc[frames, [f'x_{p}', f'y_{p}']].to_numpy(dtype=float) for p in parts], axis=1)
+
+            dists = np.linalg.norm(nodes_a[:, :, None, :] - nodes_b[:, None, :, :], axis=3).reshape(len(frames), 9)
+            measured = np.isfinite(dists)
+            dists = np.where(measured, dists, np.inf)
+            min_dist = dists.min(axis=1)
+            min_idx = dists.argmin(axis=1)
+
+            touching = min_dist < contact_threshold                      # starts a bout
+            apart = measured.all(axis=1) & (min_dist > end_threshold)    # ends a bout (every node must be tracked)
+            head_head = touching & (min_idx == 0)                        # head-head is the closest pair (index 0 = head x head)
+
+            # ---- 1. contact bouts: (start index, end index), end index = first frame apart ----
+            bouts = []
+            start_i = None
+            for i in range(len(frames)):
+                if start_i is None:
+                    if touching[i]:
+                        start_i = i
+                elif apart[i]:
+                    bouts.append((start_i, i))
+                    start_i = None
+
+            if start_i is not None:
+                bouts.append((start_i, None))  # still touching when the tracks end
+
+            n_bouts_total += len(bouts)
+            interaction_number = 0
+
+            for bout_i, (start_i, end_i) in enumerate(bouts):
+
+                # ---- 4. keep bouts with a head-head contact, record how the bout started ----
+                stop_i = end_i if end_i is not None else len(frames)
+                head_head_idx = np.flatnonzero(head_head[start_i:stop_i])
+                if len(head_head_idx) == 0:
+                    continue
+
+                interaction_number += 1
+
+                onset_frame = frames[start_i]
+                end_frame = frames[end_i] if end_i is not None else np.nan
+                first_head_head_frame = frames[start_i + head_head_idx[0]]
+
+                node_a = parts[min_idx[start_i] // 3]
+                node_b = parts[min_idx[start_i] % 3]
+                initial_type = '_'.join(sorted([node_a, node_b]))
+
+                # the frame just before each anchor must be tracked, otherwise the start / end was not seen
+                onset_observed = bool(start_i > 0 and frames[start_i - 1] == onset_frame - 1)
+                end_observed = bool(end_i is not None and frames[end_i - 1] == end_frame - 1)
+
+                prev_end_i = bouts[bout_i - 1][1] if bout_i > 0 else None
+                next_start_i = bouts[bout_i + 1][0] if bout_i + 1 < len(bouts) else None
+
+                frames_since_prev_bout = onset_frame - frames[prev_end_i] if prev_end_i is not None else np.nan
+                frames_to_next_bout = (
+                    frames[next_start_i] - end_frame
+                    if next_start_i is not None and end_i is not None else np.nan
+                )
+
+                # ---- 2 + 3. windows anchored to the bout, cut short at the neighbouring bout ----
+                before_idx = []
+                before_truncated = False
+                if onset_observed:
+                    lo = int(np.searchsorted(frames, onset_frame - window, side='left'))
+                    if prev_end_i is not None and prev_end_i > lo:
+                        lo = prev_end_i
+                        before_truncated = True
+                    before_idx = list(range(lo, start_i))
+
+                after_idx = []
+                after_truncated = False
+                if end_observed:
+                    hi = int(np.searchsorted(frames, end_frame + window, side='right'))
+                    if next_start_i is not None and next_start_i < hi:
+                        hi = next_start_i
+                        after_truncated = True
+                    after_idx = list(range(end_i, hi))
+
+                # initial head xy from the first frame apart
+                if end_observed:
+                    start_pos = {
+                        track_ids[0]: (df_a.at[end_frame, 'x_head'], df_a.at[end_frame, 'y_head']),
+                        track_ids[1]: (df_b.at[end_frame, 'x_head'], df_b.at[end_frame, 'y_head']),
+                    }
+                else:
+                    start_pos = {track_ids[0]: (np.nan, np.nan), track_ids[1]: (np.nan, np.nan)}
+
+                # ---- extract before the bout and from the first frame apart ----
+                for i in before_idx + after_idx:
+                    f = frames[i]
+                    rel_frame = f - onset_frame if i < start_i else f - end_frame
+
+                    row_a = df_a.loc[f]
+                    row_b = df_b.loc[f]
+
+                    head_distance = np.sqrt(
+                        (row_a['x_head'] - row_b['x_head'])**2 +
+                        (row_a['y_head'] - row_b['y_head'])**2
+                    )
+
+                    for row, other_row, df_own in ((row_a, row_b, df_a), (row_b, row_a, df_b)):
+                        angle = compute_heading_angle(row)
+                        approach_angle = compute_approach_angle(row, other_row)
+                        approach_angle_head = compute_approach_angle_head(row, other_row)
+
+                        prev = df_own.loc[f - 1] if (f - 1) in df_own.index else None
+
+                        speed_body = compute_speed(prev, row, 'body') if prev is not None else np.nan
+                        speed_head = compute_speed(prev, row, 'head') if prev is not None else np.nan
+                        speed_tail = compute_speed(prev, row, 'tail') if prev is not None else np.nan
+                        previous_angle = compute_heading_angle(prev) if prev is not None else np.nan
+
+                        heading_angle_change = (
+                            abs(angle - previous_angle)
+                            if not np.isnan(angle) and not np.isnan(previous_angle)
+                            else np.nan
+                        )
+
+                        x0, y0 = start_pos[row['track_id']]
+                        dist_from_start = np.sqrt(
+                            (row['x_head'] - x0)**2 +
+                            (row['y_head'] - y0)**2
+                        )
+
+                        data.append({
+                            'file': track_file,
+                            'interaction_number': interaction_number,
+                            'interaction_frame': onset_frame,      # bout start (first frame touching, any node pair)
+                            'no_contact_frame': end_frame,         # bout end (first frame apart)
+                            'frame': f,
+                            'rel_frame': rel_frame,
+                            'rel_time_seconds': rel_frame,
+                            'track_id': row['track_id'],
+                            'speed_body': speed_body,
+                            'speed_head': speed_head,
+                            'speed_tail': speed_tail,
+                            'heading_angle': angle,
+                            'heading_angle_change': heading_angle_change,
+                            'approach_angle': approach_angle,
+                            'approach_angle_head': approach_angle_head,
+                            'min_distance': min_dist[i],
+                            'head_distance': head_distance,
+                            'dist_from_start': dist_from_start,
+                            # coordinates for trajectory plotting
+                            'x_head': row['x_head'],
+                            'y_head': row['y_head'],
+                            'x_body': row['x_body'],
+                            'y_body': row['y_body'],
+                            'x_tail': row['x_tail'],
+                            'y_tail': row['y_tail'],
+                            # bout information (new in _2)
+                            'bout_number': bout_i + 1,                          # among all contact bouts in the file
+                            'initial_type': initial_type,                       # closest node pair on the first contact frame
+                            'starts_head_head': initial_type == 'head_head',
+                            'first_head_head_frame': first_head_head_frame,
+                            'frames_to_first_head_head': first_head_head_frame - onset_frame,
+                            'contact_duration_frames': end_frame - onset_frame,
+                            'onset_observed': onset_observed,
+                            'end_observed': end_observed,
+                            'before_truncated': before_truncated,
+                            'after_truncated': after_truncated,
+                            'frames_since_prev_bout': frames_since_prev_bout,   # frames apart before this bout
+                            'frames_to_next_bout': frames_to_next_bout,         # frames apart after this bout
+                        })
+
+        result_df = pd.DataFrame(data)
+
+        if not result_df.empty:
+            event_cols = ['file', 'interaction_number']
+            group_cols = event_cols + ['track_id']
+            result_df = result_df.sort_values(group_cols + ['rel_frame']).reset_index(drop=True)
+
+            # ---- directional alignment of the two larvae (body step vectors, as in the original) ----
+            steps = result_df[event_cols + ['rel_frame', 'track_id']].copy()
+            body_steps = result_df.groupby(group_cols)[['x_body', 'y_body']].diff()
+            steps['dx'] = body_steps['x_body']
+            steps['dy'] = body_steps['y_body']
+            is_track0 = steps['track_id'] == steps.groupby(event_cols)['track_id'].transform('min')
+
+            key = event_cols + ['rel_frame']
+            both = steps[is_track0].merge(steps[~is_track0], on=key, suffixes=('_0', '_1'))
+
+            dot = both['dx_0'] * both['dx_1'] + both['dy_0'] * both['dy_1']
+            track0_norm = np.hypot(both['dx_0'], both['dy_0'])
+            track1_norm = np.hypot(both['dx_1'], both['dy_1'])
+            valid = (track0_norm > 0) & (track1_norm > 0)
+
+            both['directional_alignment_cosine'] = (dot / (track0_norm * track1_norm)).where(valid)
+            both['track0_projection_onto_track1'] = (dot / track1_norm).where(valid)
+
+            result_df = result_df.merge(
+                both[key + ['directional_alignment_cosine', 'track0_projection_onto_track1']],
+                on=key,
+                how='left'
+            )
+
+            # ---- cumulative / straight-line head distances (as in the original) ----
+            dx_head = result_df.groupby(group_cols)['x_head'].diff()
+            dy_head = result_df.groupby(group_cols)['y_head'].diff()
+            result_df['step_distance_head'] = np.sqrt(dx_head**2 + dy_head**2)
+            result_df['step_distance_head'] = result_df['step_distance_head'].fillna(0)
+            result_df['cum_distance_start'] = result_df.groupby(group_cols)['step_distance_head'].cumsum()
+
+            result_df['cum_distance_0'] = np.nan
+            result_df['distance_from_0'] = np.nan
+            for _, idx in result_df.groupby(group_cols).groups.items():
+                group = result_df.loc[idx].sort_values('rel_frame')
+
+                if not (group['rel_frame'] == 0).any():
+                    continue
+
+                zero_idx = group.index[group['rel_frame'] == 0][0]
+                zero_x = result_df.at[zero_idx, 'x_head']
+                zero_y = result_df.at[zero_idx, 'y_head']
+
+                result_df.at[zero_idx, 'cum_distance_0'] = 0
+                result_df.loc[group.index, 'distance_from_0'] = np.sqrt(
+                    (group['x_head'] - zero_x)**2 +
+                    (group['y_head'] - zero_y)**2
+                )
+
+                after = group[group['rel_frame'] >= 0]
+                after_steps = after['step_distance_head'].copy()
+                after_steps.iloc[0] = 0
+                result_df.loc[after.index, 'cum_distance_0'] = after_steps.cumsum()
+
+                before = group[group['rel_frame'] <= 0].sort_values('rel_frame', ascending=False)
+                backward_steps = np.sqrt(
+                    before['x_head'].diff()**2 + before['y_head'].diff()**2
+                ).fillna(0)
+                result_df.loc[before.index, 'cum_distance_0'] = backward_steps.cumsum()
+
+            result_df = result_df.drop(columns=['step_distance_head'])
+
+            events = result_df.drop_duplicates(subset=event_cols)
+            print(
+                f"{len(events)} of {n_bouts_total} contact bouts include a head-head contact, "
+                f"{int(events['starts_head_head'].sum())} of them start head-head"
+            )
+        else:
+            print(f"No contact bouts with a head-head contact ({n_bouts_total} contact bouts in total)")
+
+        filename = f'head_head_contacts_kinematics_over_time_nocontacts_2_ref-window{window}.csv'
+        result_df.to_csv(os.path.join(self.directory, filename), index=False)
+        print(f"Saved: {os.path.join(self.directory, filename)}")
+
+        return result_df
+
+
+
+
+    def interaction_type_bout(self, continue_threshold=1.5, save=True):
+
+        # continue_threshold: once started, a bout can CONTINUE while min_dist < this (default 1.5 mm)
+        # save=False returns the bouts without writing interaction_type_bout.csv
         threshold = 1.0           # must hit this to START a bout
-        continue_threshold = 1.5  # once started, can CONTINUE while min_dist < this
 
         def unify_interaction_type(part1, part2):
             return '_'.join(sorted([part1, part2]))
@@ -5257,7 +6035,7 @@ class FedStarvedAnalysis:
                                 'start_frame': bout['start_frame'],
                                 'end_frame': bout['end_frame'],
                                 'duration': bout['end_frame'] - bout['start_frame'] + 1,
-                                'initial_type': interactions_all[0],
+                                'initial_type': bout['initial_type'],
                                 'predominant_type': Counter(interactions_all).most_common(1)[0][0],
                             }
                             for t in unified_types:
@@ -5285,6 +6063,7 @@ class FedStarvedAnalysis:
                         'bout_id': bout_counter,
                         'start_frame': frame,
                         'end_frame': frame,
+                        'initial_type': close_pairs[pair],  # closest node pair on the bout's first frame
                         'interactions': interactions.copy(),
                     }
                     bout_counter += 1
@@ -5302,7 +6081,7 @@ class FedStarvedAnalysis:
                         'start_frame': bout['start_frame'],
                         'end_frame': bout['end_frame'],
                         'duration': bout['end_frame'] - bout['start_frame'] + 1,
-                        'initial_type': interactions_all[0],
+                        'initial_type': bout['initial_type'],
                         'predominant_type': Counter(interactions_all).most_common(1)[0][0],
                     }
                     for t in unified_types:
@@ -5310,50 +6089,48 @@ class FedStarvedAnalysis:
                     bouts.append(bout_data)
 
         bout_df = pd.DataFrame(bouts).sort_values(by=['file', 'bout_id'])
-        bout_df.to_csv(os.path.join(self.directory, "interaction_type_bout.csv"), index=False)
+        if save:
+            bout_df.to_csv(os.path.join(self.directory, "interaction_type_bout.csv"), index=False)
         return bout_df
     
 
 
-    # METHOD PROBABILITY_OF_CONTACT: DOES A CLOSE APPROACH TURN INTO CONTACT
+    # METHOD PROBABILITY_OF_CONTACT: WHEN A PAIR OF LARVAE COMES WITHIN 5 MM, DO THEY TOUCH?
 
-    def probability_of_contact(self):
+    def probability_of_contact(self, encounter_threshold=5.0, contact_threshold=1.0):
 
         """
-        Probability that a close approach turns into physical contact.
+        Probability that a close encounter turns into contact, per PAIR of larvae.
 
-        An encounter OPENS on the frame the focal larva's head first comes
-        within ENCOUNTER_RADIUS of any node of another larva. It is scored a
-        contact if the two larvae reach CONTACT_THRESHOLD (minimum node-node
-        distance) at any point before the focal head leaves the radius again.
-        Once open, that pair cannot open a second encounter until the focal
-        head has been outside the radius for EXIT_FRAMES consecutive frames.
+        An encounter OPENS on the first frame where any node (head/body/tail) of one larva is within
+        encounter_threshold mm (<=) of any node of the other - the same 'within 5 mm' as filtering_files -
+        and CLOSES once the pair has been further apart than that for EXIT_FRAMES consecutive frames.
+        It is scored 'contacted' if any node-node distance reaches contact_threshold mm (<=, the same
+        touching test as filtering_files) at any point while it is open.
 
-        Encounters are directed - they describe one larva approaching another -
-        so the approach angle and the resulting probability both belong to the
-        focal animal. A single physical approach can appear twice, once per
-        larva; they are not independent observations of the same event.
+        One row per encounter of a pair, so each meeting is counted once (not once per larva).
 
-        The approach angle is the angle between the focal's body->head vector
-        and its head->(other's body) vector, in degrees. 0 = the focal is
-        pointing straight at the other larva.
+        Run BEFORE filtering_files(): videos where the larvae came within 5 mm but never touched have to
+        stay in, otherwise P(contact) is overestimated - most in the conditions that touch least.
 
-        One row per encounter. 'end_reason' says how it finished:
-            exit         - focal head left the radius (a complete encounter)
-            gap          - tracking gap longer than MAX_FRAME_GAP
-            end_of_file  - recording ended with the encounter still open
-        Incomplete encounters are kept so the decision to drop them is made at
-        analysis time. Note that digging_mask() removes rows, so a larva that
-        starts digging mid-encounter also shows up as 'gap'.
+        Facing at the start of each encounter, for each larva: angle between its body->head vector and
+        the direction from its head to the other larva's body (0 deg = pointing straight at it).
+        facing_at_start = at least one of the two larvae points at the other (< ANGLE_THRESHOLD).
+
+        'end_reason':
+            exit         - the pair separated again (a complete encounter)
+            gap          - tracking gap longer than MAX_FRAME_GAP (digging_mask() removes digging rows,
+                           so a larva starting to dig mid-encounter also ends up here)
+            end_of_file  - still together when the recording ended
+        'starts_at_video_start' = the pair was already within range on the first frame with both larvae,
+        so it is not a real approach (usually dropped at analysis time).
 
         Distances are in mm once conversion() has been run.
         """
 
-        ENCOUNTER_RADIUS = 10.0    # mm, focal head to nearest node of the other
-        CONTACT_THRESHOLD = 1.0    # mm, minimum node-node distance
-        EXIT_FRAMES = 2            # consecutive frames outside the radius to unlock
-        ANGLE_THRESHOLD = 35.0     # degrees, focal counts as facing the other
-        MAX_FRAME_GAP = 2          # frames, a larger gap ends the encounter
+        EXIT_FRAMES = 2            # consecutive frames apart before an encounter closes
+        ANGLE_THRESHOLD = 35.0     # degrees, a larva counts as facing the other
+        MAX_FRAME_GAP = 2          # frames, a larger tracking gap ends the encounter
 
         parts = ['head', 'body', 'tail']
         encounters = []
@@ -5379,115 +6156,105 @@ class FedStarvedAnalysis:
             X = {p: v.to_numpy(float) for p, v in X.items()}
             Y = {p: v.to_numpy(float) for p, v in Y.items()}
 
-            for i, focal in enumerate(tracks):
-                for j, other in enumerate(tracks):
+            for i, j in combinations(range(len(tracks)), 2):
 
-                    if i == j:
-                        continue
+                # the nine node-node distances between the two larvae
+                D = np.vstack([
+                    np.hypot(X[p_1][:, i] - X[p_2][:, j], Y[p_1][:, i] - Y[p_2][:, j])
+                    for p_1 in parts for p_2 in parts
+                ])
 
-                    # the nine node-node distances between the two larvae
-                    D = np.vstack([
-                        np.hypot(X[p_focal][:, i] - X[p_other][:, j],
-                                 Y[p_focal][:, i] - Y[p_other][:, j])
-                        for p_focal in parts for p_other in parts
-                    ])
+                # frames where both larvae are tracked
+                keep = ~np.isnan(D).all(axis=0)
+                if not keep.any():
+                    continue
 
-                    # frames where both larvae are tracked
-                    keep = ~np.isnan(D).all(axis=0)
-                    if not keep.any():
-                        continue
+                D = D[:, keep]
+                frame = all_frames[keep]
 
-                    D = D[:, keep]
-                    frame = all_frames[keep]
+                # closest node-node distance of the pair on each frame
+                node = np.min(np.where(np.isnan(D), np.inf, D), axis=0)
 
-                    # closest approach of any node pair
-                    node = np.nanmin(D, axis=0)
-
-                    # rows 0-2 are the focal head against the other's head, body, tail
-                    head = np.where(
-                        np.isnan(D[:3]).all(axis=0),
-                        np.nan,
-                        np.nanmin(np.where(np.isnan(D[:3]), np.inf, D[:3]), axis=0)
-                    )
-
-                    # approach angle: focal body->head vs focal head->other body
-                    v1_x = (X['head'][:, i] - X['body'][:, i])[keep]
-                    v1_y = (Y['head'][:, i] - Y['body'][:, i])[keep]
-                    v2_x = (X['body'][:, j] - X['head'][:, i])[keep]
-                    v2_y = (Y['body'][:, j] - Y['head'][:, i])[keep]
-
+                def facing_angle(a, b):
+                    # larva a: body->head vs head->(larva b's body), in degrees
+                    v1_x = (X['head'][:, a] - X['body'][:, a])[keep]
+                    v1_y = (Y['head'][:, a] - Y['body'][:, a])[keep]
+                    v2_x = (X['body'][:, b] - X['head'][:, a])[keep]
+                    v2_y = (Y['body'][:, b] - Y['head'][:, a])[keep]
                     dot = v1_x * v2_x + v1_y * v2_y
                     mag = np.hypot(v1_x, v1_y) * np.hypot(v2_x, v2_y)
                     with np.errstate(invalid='ignore', divide='ignore'):
                         cos = np.clip(np.where(mag > 0, dot / mag, np.nan), -1, 1)
-                    angle = np.degrees(np.arccos(cos))
+                    return np.degrees(np.arccos(cos))
 
-                    inside = head < ENCOUNTER_RADIUS   # NaN -> False
+                angle_1 = facing_angle(i, j)
+                angle_2 = facing_angle(j, i)
 
-                    def summarise(a_k, b_k, end_reason):
+                inside = node <= encounter_threshold
 
-                        sl = slice(a_k, b_k + 1)
-                        a, h, n = angle[sl], head[sl], node[sl]
+                def summarise(a_k, b_k, end_reason):
 
-                        contact = np.where(n < CONTACT_THRESHOLD)[0]
-                        facing = a < ANGLE_THRESHOLD
+                    n = node[a_k:b_k + 1]
+                    contact = np.where(n <= contact_threshold)[0]
+                    a1, a2 = angle_1[a_k], angle_2[a_k]
+                    facing_1, facing_2 = bool(a1 < ANGLE_THRESHOLD), bool(a2 < ANGLE_THRESHOLD)   # NaN -> False
 
-                        return {
-                            'file': track_file,
-                            'focal_id': focal,
-                            'other_id': other,
-                            'start_frame': frame[a_k],
-                            'end_frame': frame[b_k],
-                            'duration': frame[b_k] - frame[a_k] + 1,
-                            'n_frames': b_k - a_k + 1,
-                            'start_angle': a[0],
-                            'facing_at_start': bool(facing[0]),
-                            'min_angle': np.nanmin(a) if not np.isnan(a).all() else np.nan,
-                            'frac_frames_facing': facing.sum() / len(a),
-                            'min_head_to_other': np.nanmin(h) if not np.isnan(h).all() else np.nan,
-                            'min_node_dist': np.nanmin(n) if not np.isnan(n).all() else np.nan,
-                            'contacted': len(contact) > 0,
-                            'contact_frame': frame[a_k + contact[0]] if len(contact) else np.nan,
-                            'latency': frame[a_k + contact[0]] - frame[a_k] if len(contact) else np.nan,
-                            'end_reason': end_reason,
-                        }
+                    return {
+                        'file': track_file,
+                        'track_1': tracks[i],
+                        'track_2': tracks[j],
+                        'start_frame': frame[a_k],
+                        'end_frame': frame[b_k],
+                        'duration': frame[b_k] - frame[a_k] + 1,
+                        'n_frames': b_k - a_k + 1,
+                        'min_node_dist': n.min(),
+                        'contacted': len(contact) > 0,
+                        'contact_frame': frame[a_k + contact[0]] if len(contact) else np.nan,
+                        'latency': frame[a_k + contact[0]] - frame[a_k] if len(contact) else np.nan,
+                        'angle_1_at_start': a1,
+                        'angle_2_at_start': a2,
+                        'n_facing_at_start': int(facing_1) + int(facing_2),
+                        'facing_at_start': facing_1 or facing_2,
+                        'starts_at_video_start': a_k == 0,
+                        'end_reason': end_reason,
+                    }
 
-                    open_bout = False
-                    start_k = None
-                    last_inside_k = None
-                    outside_run = 0
+                open_bout = False
+                start_k = None
+                last_inside_k = None
+                outside_run = 0
 
-                    for k in range(len(frame)):
+                for k in range(len(frame)):
 
-                        gap = frame[k] - frame[k - 1] if k > 0 else 0
+                    gap = frame[k] - frame[k - 1] if k > 0 else 0
 
-                        # a tracking gap breaks an open encounter
-                        if open_bout and gap > MAX_FRAME_GAP:
-                            encounters.append(summarise(start_k, last_inside_k, 'gap'))
+                    # a tracking gap breaks an open encounter
+                    if open_bout and gap > MAX_FRAME_GAP:
+                        encounters.append(summarise(start_k, last_inside_k, 'gap'))
+                        open_bout = False
+                        outside_run = 0
+
+                    # closed: a new encounter opens on the next frame the pair is within range
+                    if not open_bout:
+                        if inside[k]:
+                            open_bout = True
+                            start_k = k
+                            last_inside_k = k
+                            outside_run = 0
+                        continue
+
+                    if inside[k]:
+                        last_inside_k = k
+                        outside_run = 0
+                    else:
+                        outside_run += 1
+                        if outside_run >= EXIT_FRAMES:
+                            encounters.append(summarise(start_k, last_inside_k, 'exit'))
                             open_bout = False
                             outside_run = 0
 
-                        # locked until the pair is apart again, then a new encounter can open
-                        if not open_bout:
-                            if inside[k]:
-                                open_bout = True
-                                start_k = k
-                                last_inside_k = k
-                                outside_run = 0
-                            continue
-
-                        if inside[k]:
-                            last_inside_k = k
-                            outside_run = 0
-                        else:
-                            outside_run += 1
-                            if outside_run >= EXIT_FRAMES:
-                                encounters.append(summarise(start_k, last_inside_k, 'exit'))
-                                open_bout = False
-                                outside_run = 0
-
-                    if open_bout:
-                        encounters.append(summarise(start_k, last_inside_k, 'end_of_file'))
+                if open_bout:
+                    encounters.append(summarise(start_k, last_inside_k, 'end_of_file'))
 
         df = pd.DataFrame(encounters)
 
@@ -5499,26 +6266,485 @@ class FedStarvedAnalysis:
         filename = f"probability_of_contact{suffix}.csv"
         df.to_csv(os.path.join(self.directory, filename), index=False)
 
-        # summary over complete encounters only
+        # summary: complete encounters that are real approaches, P(contact) averaged per video
         if len(df):
-            complete = df[df['end_reason'] == 'exit']
-            print(f"\n{len(df)} encounters ({len(complete)} complete) within {ENCOUNTER_RADIUS} mm")
+            complete = df[(df['end_reason'] == 'exit') & ~df['starts_at_video_start']]
+            per_video = complete.groupby('file')['contacted'].mean()
+            print(f"\n{len(df)} encounters ({len(complete)} complete) within {encounter_threshold} mm "
+                  f"in {df['file'].nunique()} of {len(self.track_files)} videos")
             if len(complete):
-                facing = complete[complete['facing_at_start']]['contacted']
-                away = complete[~complete['facing_at_start']]['contacted']
-                print(f"  P(contact)                   = {complete['contacted'].mean():.3f}  (n = {len(complete)})")
-                if len(facing):
-                    print(f"  P(contact | angle < {ANGLE_THRESHOLD:.0f})     = {facing.mean():.3f}  (n = {len(facing)})")
-                if len(away):
-                    print(f"  P(contact | angle >= {ANGLE_THRESHOLD:.0f})    = {away.mean():.3f}  (n = {len(away)})")
+                print(f"  P(contact | within {encounter_threshold} mm), mean per video = {per_video.mean():.3f}  "
+                      f"(n = {len(per_video)} videos)")
         else:
             print("No encounters detected")
 
         return df
 
-    
 
-    
+
+    # METHOD HEAD_INTERACTION: INTERACTION BOUTS THAT START WITH HEAD-HEAD CONTACT
+    # the bouts ARE interaction_type_bout()'s bouts (nothing is detected again here); a bout is kept if its first
+    # contact is head-head, then read frame by frame: the contact-type sequence inside it, and both larvae's
+    # speed + the min node-node distance from `window` s before it starts to `window` s after it ends
+
+    def head_interaction(self, bouts=None, window=30, fps=1):
+
+        """
+        Bouts are exactly those of interaction_type_bout(): a bout starts on a frame where any node-node
+        distance is < 1 mm, continues while the closest node-node distance is < 1.5 mm, frames where neither
+        larva has a row are skipped, and a frame where only one larva has a row ends it.
+        bouts = the DataFrame interaction_type_bout() returned for the same track data; None runs it here
+        (which also saves interaction_type_bout.csv, as usual).
+
+        Kept: initial_type == 'head_head', i.e. a head-head distance < 1 mm on the bout's first frame.
+        hh_closest_at_start = head-head is also the CLOSEST node pair on that frame (False: another pair,
+        e.g. head-body, was closer). Strict 'starts head-head' = hh_closest_at_start == True.
+
+        Contact type of each frame inside a bout = the closest node pair (as 'Closest Interaction Type' /
+        touch_type elsewhere in this script), on < 1 mm frames and on 1-1.5 mm continuation frames alike.
+
+        head_interaction_bouts.csv - one row per kept bout
+            file, video, housing, condition, bout_id, track_1, track_2
+            start_frame, end_frame, start_s, end_s
+            duration (frames, end - start + 1, as interaction_type_bout), duration_s, n_frames_observed
+            start_reason   approach       - both larvae tracked on the previous frame with rows, not touching
+                           larva_appeared - one of them had no row on that frame (back from digging / re-detected)
+                           video_start    - first frame of the data
+            end_reason     separated      - next frame with rows: both larvae there, closest node-node >= 1.5 mm
+                           larva_missing  - next frame with rows: one of them has no row (digging / left) -> censored
+                           video_end      - the data end during the bout -> censored
+            bout_number_pair        1 = first bout (any contact type) of this pair in the video
+            bout_number_track_1/_2  1 = first bout (any contact type, any partner) of that larva
+            hh_bout_number_pair     1 = first head-head-start bout of this pair
+            prev_bout_gap_s, next_bout_gap_s  s from the pair's previous bout end to this start / this end to the next start
+            next_bout_initial_type            initial_type of the pair's next bout (any type)
+            hh_closest_at_start
+            sequence       closest node pair frame by frame, repeats merged, e.g. 'head_head>body_head>head_tail'
+            sequence_s     s in each step of sequence, e.g. '3;2;5' (frames where neither larva has a row not counted)
+            n_steps
+            hh_phase_s     length of the first step if it is head_head (the initial head-head phase), else 0
+            next_type      contact type after the initial head-head phase ('none' = the bout ends in head-head)
+            track_1_node_next, track_2_node_next   each larva's node in that next contact (head / body / tail)
+            time_<type>_s  s with each closest node pair
+            initial_type, predominant_type, head_head ... head_tail   copied from interaction_type_bout
+            types_match    the frame-by-frame types reproduce interaction_type_bout's type counts (should all be True)
+
+        head_interaction_kinematics_window{window}.csv - one row per kept bout x larva x frame,
+        start_frame - window to end_frame + window (inside the data)
+            file, video, housing, condition, bout_id, track_id, partner_id, frame, time_s
+            phase          pre (before start_frame) / during / post (after end_frame)
+            rel_start, rel_end    frame - start_frame, frame - end_frame
+            own_present, both_present
+            in_other_bout  frame is inside another bout of the same pair (any contact type)
+            speed          body displacement from the previous frame x fps (mm/s), consecutive frames only,
+                           as in post_first_interaction
+            min_dist       closest node-node distance between the two larvae (mm), as in post_first_interaction
+            contact        min_dist < 1 mm
+            closest_type, own_node, partner_node   closest node pair; this larva's node and the partner's node in it
+            x_/y_ head, body, tail                 this larva's node coordinates (mm)
+
+        Run after digging_mask() + conversion() (+ filtering_files(), as for interaction_type_bout).
+        fps = frames per second (1 for these videos): frames -> s and mm/frame -> mm/s.
+        """
+
+        threshold = 1.0           # as interaction_type_bout: start / true contact
+        continue_threshold = 1.5  # as interaction_type_bout: continuation
+
+        parts = ['head', 'body', 'tail']
+        node_pairs = list(itertools.product(parts, parts))          # (track_1 node, track_2 node)
+        pair_types = ['_'.join(sorted(p)) for p in node_pairs]     # as unify_interaction_type
+        unified_types = ['head_head', 'tail_tail', 'body_body', 'body_head', 'body_tail', 'head_tail']
+        cols = [f'{c}_{p}' for p in parts for c in ('x', 'y')]
+
+        condition = os.path.basename(os.path.normpath(self.directory))
+        housing = os.path.basename(os.path.dirname(os.path.normpath(self.directory)))
+
+        if bouts is None:
+            bouts = self.interaction_type_bout()
+
+        # ---- numbering and gaps over ALL bouts (any contact type) ----
+        bouts = bouts.dropna(subset=['initial_type'])
+        bouts = bouts.sort_values(['file', 'start_frame', 'bout_id']).reset_index(drop=True)
+        pair_key = ['file', 'track_1', 'track_2']
+        by_pair = bouts.groupby(pair_key)
+        bouts['bout_number_pair'] = by_pair.cumcount() + 1
+        bouts['prev_bout_gap_s'] = (bouts['start_frame'] - by_pair['end_frame'].shift(1)) / fps
+        bouts['next_bout_gap_s'] = (by_pair['start_frame'].shift(-1) - bouts['end_frame']) / fps
+        bouts['next_bout_initial_type'] = by_pair['initial_type'].shift(-1)
+
+        larva_bouts = pd.concat([
+            bouts[['file', 'bout_id', 'start_frame', c]].rename(columns={c: 'track'})
+            for c in ['track_1', 'track_2']
+        ]).sort_values(['file', 'track', 'start_frame', 'bout_id'])
+        larva_bouts['n'] = larva_bouts.groupby(['file', 'track']).cumcount() + 1
+        larva_n = larva_bouts.set_index(['file', 'bout_id', 'track'])['n']
+        for c in ['track_1', 'track_2']:
+            idx = pd.MultiIndex.from_arrays([bouts['file'], bouts['bout_id'], bouts[c]])
+            bouts[f'bout_number_{c}'] = larva_n.reindex(idx).to_numpy()
+
+        keep = bouts[bouts['initial_type'] == 'head_head'].copy()
+        keep['hh_bout_number_pair'] = keep.groupby(pair_key).cumcount() + 1
+
+        bout_rows = []
+        frame_tables = []
+
+        for track_file, video_bouts in keep.groupby('file', sort=False):
+
+            if track_file not in self.track_data:
+                print(f"{track_file} is not in the track data, skipping")
+                continue
+
+            df = self.track_data[track_file].copy()
+            df.sort_values(by='frame', inplace=True)                               # as interaction_type_bout
+            df = df.drop_duplicates(subset=['frame', 'track_id'], keep='last')     # it uses the last row of a larva on a frame
+            frames_with_rows = np.sort(df['frame'].unique())                        # frames neither larva has are skipped
+            first_frame, last_frame = int(frames_with_rows[0]), int(frames_with_rows[-1])
+            xy = {t: d.set_index('frame')[cols] for t, d in df.groupby('track_id')}
+            video_all_bouts = bouts[bouts['file'] == track_file]
+            video = track_file.replace('.tracks.feather', '')
+
+            for _, b in video_bouts.iterrows():
+
+                t1, t2 = b['track_1'], b['track_2']
+                s, e = int(b['start_frame']), int(b['end_frame'])
+
+                # every frame from `window` before the start to `window` after the end (+1 earlier, only for speed)
+                frames = np.arange(max(first_frame, s - window - 1), min(last_frame, e + window) + 1)
+                A = xy[t1].reindex(frames)
+                B = xy[t2].reindex(frames)
+
+                # the nine node-node distances, (track_1 node, track_2 node)
+                D = np.column_stack([
+                    np.hypot(A[f'x_{p1}'] - B[f'x_{p2}'], A[f'y_{p1}'] - B[f'y_{p2}']).to_numpy()
+                    for p1, p2 in node_pairs
+                ])
+                D_inf = np.where(np.isnan(D), np.inf, D)
+                both_present = np.isfinite(D_inf).any(axis=1)
+                min_dist = np.where(both_present, D_inf.min(axis=1), np.nan)
+                closest = D_inf.argmin(axis=1)
+                closest_type = np.array([pair_types[k] if ok else None for k, ok in zip(closest, both_present)],
+                                        dtype=object)
+
+                # ---- inside the bout ----
+                in_bout = (frames >= s) & (frames <= e)
+                observed = in_bout & both_present
+                obs_idx = np.flatnonzero(observed)
+                labels = list(closest_type[observed])
+
+                # interaction_type_bout's per-frame types: every pair < 1 mm, else the closest pair (< 1.5 mm)
+                logged = Counter()
+                for j in obs_idx:
+                    touching = [pair_types[k] for k in range(9) if D[j, k] < threshold]
+                    logged.update(touching if touching else [pair_types[closest[j]]])
+                types_match = (all(logged.get(t, 0) == b[t] for t in unified_types)
+                               and bool((min_dist[observed] < continue_threshold).all())
+                               and int(np.sum(in_bout & ~both_present & np.isin(frames, frames_with_rows))) == 0)
+
+                # contact-type sequence: consecutive frames of the same closest pair merged into one step
+                steps, step_frames = [], []
+                for lab in labels:
+                    if steps and steps[-1] == lab:
+                        step_frames[-1] += 1
+                    else:
+                        steps.append(lab)
+                        step_frames.append(1)
+
+                hh_closest_at_start = bool(closest_type[s - frames[0]] == 'head_head')
+                starts_hh = bool(steps) and steps[0] == 'head_head'
+                hh_phase_s = step_frames[0] / fps if starts_hh else 0.0
+                next_type, node_1_next, node_2_next = None, None, None
+                if starts_hh and len(steps) > 1:
+                    next_type = steps[1]
+                    j = obs_idx[step_frames[0]]                 # first frame of the second step
+                    node_1_next, node_2_next = node_pairs[closest[j]]
+                elif starts_hh:
+                    next_type = 'none'
+
+                # ---- why the bout started / ended (previous / next frame that has rows) ----
+                k = np.searchsorted(frames_with_rows, s)
+                if k == 0:
+                    start_reason = 'video_start'
+                else:
+                    f_prev = frames_with_rows[k - 1]
+                    start_reason = ('approach' if (f_prev in xy[t1].index and f_prev in xy[t2].index)
+                                    else 'larva_appeared')
+                k = np.searchsorted(frames_with_rows, e, side='right')
+                if k == len(frames_with_rows):
+                    end_reason = 'video_end'
+                else:
+                    f_next = frames_with_rows[k]
+                    end_reason = ('separated' if (f_next in xy[t1].index and f_next in xy[t2].index)
+                                  else 'larva_missing')
+
+                type_time = Counter(labels)
+                row = {
+                    'file': track_file,
+                    'video': video,
+                    'housing': housing,
+                    'condition': condition,
+                    'bout_id': b['bout_id'],
+                    'track_1': t1,
+                    'track_2': t2,
+                    'start_frame': s,
+                    'end_frame': e,
+                    'start_s': s / fps,
+                    'end_s': e / fps,
+                    'duration': b['duration'],
+                    'duration_s': b['duration'] / fps,
+                    'n_frames_observed': len(obs_idx),
+                    'start_reason': start_reason,
+                    'end_reason': end_reason,
+                    'bout_number_pair': b['bout_number_pair'],
+                    'bout_number_track_1': b['bout_number_track_1'],
+                    'bout_number_track_2': b['bout_number_track_2'],
+                    'hh_bout_number_pair': b['hh_bout_number_pair'],
+                    'prev_bout_gap_s': b['prev_bout_gap_s'],
+                    'next_bout_gap_s': b['next_bout_gap_s'],
+                    'next_bout_initial_type': b['next_bout_initial_type'],
+                    'hh_closest_at_start': hh_closest_at_start,
+                    'sequence': '>'.join(steps),
+                    'sequence_s': ';'.join(f'{n / fps:g}' for n in step_frames),
+                    'n_steps': len(steps),
+                    'hh_phase_s': hh_phase_s,
+                    'next_type': next_type,
+                    'track_1_node_next': node_1_next,
+                    'track_2_node_next': node_2_next,
+                }
+                for t in unified_types:
+                    row[f'time_{t}_s'] = type_time.get(t, 0) / fps
+                row['initial_type'] = b['initial_type']
+                row['predominant_type'] = b['predominant_type']
+                for t in unified_types:
+                    row[t] = b[t]
+                row['types_match'] = types_match
+                bout_rows.append(row)
+
+                # ---- both larvae, frame by frame, before / during / after ----
+                other_bout = np.zeros(len(frames), dtype=bool)
+                same_pair = video_all_bouts[(video_all_bouts['track_1'] == t1) & (video_all_bouts['track_2'] == t2)
+                                            & (video_all_bouts['bout_id'] != b['bout_id'])]
+                for o_s, o_e in zip(same_pair['start_frame'], same_pair['end_frame']):
+                    other_bout |= (frames >= o_s) & (frames <= o_e)
+
+                phase = np.where(frames < s, 'pre', np.where(frames > e, 'post', 'during'))
+
+                for track, partner, own, own_i in [(t1, t2, A, 0), (t2, t1, B, 1)]:
+                    speed = np.hypot(own['x_body'].diff(), own['y_body'].diff()).to_numpy() * fps
+                    table = pd.DataFrame({
+                        'file': track_file,
+                        'video': video,
+                        'housing': housing,
+                        'condition': condition,
+                        'bout_id': b['bout_id'],
+                        'track_id': track,
+                        'partner_id': partner,
+                        'frame': frames,
+                        'time_s': frames / fps,
+                        'phase': phase,
+                        'rel_start': frames - s,
+                        'rel_end': frames - e,
+                        'own_present': own['x_body'].notna().to_numpy(),
+                        'both_present': both_present,
+                        'in_other_bout': other_bout,
+                        'speed': speed,
+                        'min_dist': min_dist,
+                        'contact': np.where(both_present, min_dist < threshold, False),
+                        'closest_type': closest_type,
+                        'own_node': [node_pairs[k][own_i] if ok else None for k, ok in zip(closest, both_present)],
+                        'partner_node': [node_pairs[k][1 - own_i] if ok else None for k, ok in zip(closest, both_present)],
+                    })
+                    for c in cols:
+                        table[c] = own[c].to_numpy()
+                    frame_tables.append(table[table['frame'] >= s - window])   # drop the frame only used for speed
+
+        bout_df = pd.DataFrame(bout_rows)
+        frame_df = pd.concat(frame_tables, ignore_index=True) if frame_tables else pd.DataFrame()
+
+        suffix = f"_{self.shorten_duration}" if self.use_shorten and self.shorten_duration is not None else ""
+        bout_path = os.path.join(self.directory, f"head_interaction_bouts{suffix}.csv")
+        frame_path = os.path.join(self.directory, f"head_interaction_kinematics_window{window}{suffix}.csv")
+        bout_df.to_csv(bout_path, index=False)
+        frame_df.to_csv(frame_path, index=False)
+
+        if bout_df.empty:
+            print("No bouts start with head-head contact")
+        else:
+            print(f"{len(bout_df)} of {len(bouts)} bouts start head-head "
+                  f"({int(bout_df['hh_closest_at_start'].sum())} with head-head also the closest pair) "
+                  f"in {bout_df['file'].nunique()} files")
+            if not bout_df['types_match'].all():
+                print(f"WARNING: {int((~bout_df['types_match']).sum())} bouts do not match interaction_type_bout "
+                      f"frame by frame - were `bouts` made from the same track data?")
+        print(f"Saved: {bout_path}\n       {frame_path}")
+
+        return bout_df, frame_df
+
+
+
+    # METHOD HEAD_HEAD_INTERACTIONS: EVERY BOUT THAT STARTS HEAD-HEAD OR HEAD-TAIL - BOTH LARVAE, SECOND BY SECOND,
+    # FOR `window` S FROM THE FIRST CONTACT FRAME
+
+    def head_head_interactions(self, window=10):
+
+        """
+        Bouts are detected by interaction_type_bout()'s own code, but with 1 mm only: a bout starts on a frame
+        where any node-node distance is < 1 mm and ends as soon as none is (no 1.5 mm continuation here).
+        interaction_type_bout.csv is not written or changed by this method.
+
+        first_interaction  Y = the pair's first bout in the video, counted over ALL bouts (any contact type); N = not
+        initiation         closest node pair on the bout's first frame: h-h or h-t. Bouts that start with any other
+                           pair are not in the output (they still count for first_interaction)
+
+        head-head-interactions.csv - one row per kept bout x larva x frame, first contact frame (time 0) to +window
+            file, interaction_id (bout number within the file), first_interaction, initiation
+            interaction_frame  first contact frame of the bout = time 0 (frames = s at 1 fps)
+            interaction_duration  frames (= s) the bout lasted: first contact frame to the last frame with any
+                               node-node distance < 1 mm, both included (not limited by `window`)
+            track_id
+            node_at_start      this larva's node in the initiating pair (h-t: 'head' = its head touched the other's tail)
+            rel_time_s, frame  0 ... window
+            speed_tail         tail displacement from the previous frame (mm/frame = mm/s at 1 fps)
+            approach_angle     angle between this larva's body->head vector and the vector from its head to the
+                               other larva's closest node (0 deg = pointing at it)
+            distance_from_0    distance of this larva's head from where its head was at time 0 (mm)
+            in_contact         Y = any node-node distance < 1 mm on this frame, N = not; empty if a larva has no row
+            contact_type       closest node pair while in_contact (e.g. head_head, body_head); empty otherwise
+
+        Frames where a larva has no row (e.g. removed by digging_mask) stay in the table with empty measures;
+        frames after the end of the data are not in the table.
+        Run after digging_mask() + conversion() (+ filtering_files(), as for interaction_type_bout).
+        """
+
+        threshold = 1.0  # contact = any node-node distance < 1 mm: starts a bout, continues it, and is in_contact
+
+        parts = ['head', 'body', 'tail']
+        node_pairs = list(itertools.product(parts, parts))        # (track_1 node, track_2 node), as interaction_type_bout
+        pair_types = ['_'.join(sorted(p)) for p in node_pairs]   # as unify_interaction_type
+        cols = [f'{c}_{p}' for p in parts for c in ('x', 'y')]
+        initiation_names = {'head_head': 'h-h', 'head_tail': 'h-t'}
+
+        columns = [
+            'file', 'interaction_id', 'first_interaction', 'initiation', 'interaction_frame', 'interaction_duration',
+            'track_id', 'node_at_start', 'rel_time_s', 'frame',
+            'speed_tail', 'approach_angle', 'distance_from_0', 'in_contact', 'contact_type',
+        ]
+
+        # interaction_type_bout's logic with the continuation distance set to 1 mm too
+        bouts = self.interaction_type_bout(continue_threshold=threshold, save=False)
+
+        # first / not first: counted over ALL bouts of the pair (any contact type)
+        bouts = bouts.sort_values(['file', 'start_frame', 'bout_id']).reset_index(drop=True)
+        bouts['bout_number_pair'] = bouts.groupby(['file', 'track_1', 'track_2']).cumcount() + 1
+
+        tables = []
+        n_bouts = 0
+
+        for track_file, video_bouts in bouts.groupby('file', sort=False):
+
+            if track_file not in self.track_data:
+                print(f"{track_file} is not in the track data, skipping")
+                continue
+
+            df = self.track_data[track_file].copy()
+            df.sort_values(by='frame', inplace=True)                               # as interaction_type_bout
+            df = df.drop_duplicates(subset=['frame', 'track_id'], keep='last')     # it uses the last row of a larva on a frame
+            last_frame = int(df['frame'].max())
+            xy = {t: d.set_index('frame')[cols] for t, d in df.groupby('track_id')}
+
+            for _, b in video_bouts.iterrows():
+
+                t1, t2 = b['track_1'], b['track_2']
+                s = int(b['start_frame'])
+
+                # first contact frame to +window (one frame earlier, only for the speed at time 0)
+                frames = np.arange(s - 1, min(s + window, last_frame) + 1)
+                i0 = 1  # position of the first contact frame in `frames`
+                A = xy[t1].reindex(frames)
+                B = xy[t2].reindex(frames)
+
+                # the nine node-node distances, (track_1 node, track_2 node)
+                D = np.column_stack([
+                    np.hypot(A[f'x_{p1}'] - B[f'x_{p2}'], A[f'y_{p1}'] - B[f'y_{p2}']).to_numpy()
+                    for p1, p2 in node_pairs
+                ])
+                D_inf = np.where(np.isnan(D), np.inf, D)
+                both_present = np.isfinite(D_inf).any(axis=1)
+                min_dist = D_inf.min(axis=1)
+                closest = D_inf.argmin(axis=1)
+                closest_type = np.array([pair_types[k] for k in closest], dtype=object)
+
+                # how the bout was initiated: closest node pair on its first frame
+                if not both_present[i0] or closest_type[i0] not in initiation_names:
+                    continue
+                n_bouts += 1
+                nodes_at_start = node_pairs[closest[i0]]   # (track_1 node, track_2 node)
+
+                contact = both_present & (min_dist < threshold)
+                in_contact = np.where(both_present, np.where(contact, 'Y', 'N'), None)
+                contact_type = np.where(contact, closest_type, None)
+
+                for track, own, other, own_i in [(t1, A, B, 0), (t2, B, A, 1)]:
+
+                    # tail displacement from the previous frame
+                    speed_tail = np.hypot(own['x_tail'].diff(), own['y_tail'].diff()).to_numpy()
+
+                    # approach angle: own body->head vs own head->the other larva's node closest to this head
+                    head_x = own['x_head'].to_numpy()
+                    head_y = own['y_head'].to_numpy()
+                    v1_x = head_x - own['x_body'].to_numpy()
+                    v1_y = head_y - own['y_body'].to_numpy()
+                    to_x = np.column_stack([other[f'x_{p}'].to_numpy() - head_x for p in parts])
+                    to_y = np.column_stack([other[f'y_{p}'].to_numpy() - head_y for p in parts])
+                    to_dist = np.hypot(to_x, to_y)
+                    k = np.where(np.isnan(to_dist), np.inf, to_dist).argmin(axis=1)
+                    rows = np.arange(len(frames))
+                    v2_x = to_x[rows, k]
+                    v2_y = to_y[rows, k]
+                    dot = v1_x * v2_x + v1_y * v2_y
+                    mag = np.hypot(v1_x, v1_y) * np.hypot(v2_x, v2_y)
+                    with np.errstate(invalid='ignore', divide='ignore'):
+                        cos = np.clip(np.where(mag > 0, dot / mag, np.nan), -1, 1)
+                    approach_angle = np.degrees(np.arccos(cos))
+
+                    # distance of the head from where it was on the first contact frame
+                    distance_from_0 = np.hypot(head_x - head_x[i0], head_y - head_y[i0])
+
+                    table = pd.DataFrame({
+                        'file': track_file,
+                        'interaction_id': b['bout_id'],
+                        'first_interaction': 'Y' if b['bout_number_pair'] == 1 else 'N',
+                        'initiation': initiation_names[closest_type[i0]],
+                        'interaction_frame': s,
+                        'interaction_duration': b['duration'],
+                        'track_id': track,
+                        'node_at_start': nodes_at_start[own_i],
+                        'rel_time_s': frames - s,
+                        'frame': frames,
+                        'speed_tail': speed_tail,
+                        'approach_angle': approach_angle,
+                        'distance_from_0': distance_from_0,
+                        'in_contact': in_contact,
+                        'contact_type': contact_type,
+                    })
+                    tables.append(table[table['frame'] >= s])   # drop the frame only used for speed
+
+        result_df = pd.concat(tables, ignore_index=True)[columns] if tables else pd.DataFrame(columns=columns)
+
+        suffix = f"_{self.shorten_duration}" if self.use_shorten and self.shorten_duration is not None else ""
+        path = os.path.join(self.directory, f"head-head-interactions{suffix}.csv")
+        result_df.to_csv(path, index=False)
+
+        if result_df.empty:
+            print("No bouts start with head-head or head-tail contact")
+        else:
+            per_bout = result_df.drop_duplicates(['file', 'interaction_id'])
+            print(f"{n_bouts} of {len(bouts)} bouts start head-head or head-tail "
+                  f"({int((per_bout['initiation'] == 'h-h').sum())} h-h, {int((per_bout['initiation'] == 'h-t').sum())} h-t; "
+                  f"{int((per_bout['first_interaction'] == 'Y').sum())} are the pair's first interaction)")
+        print(f"Saved: {path}")
+
+        return result_df
+
 
 
 
@@ -5532,14 +6758,6 @@ if __name__ == "__main__":
         "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/agarose-plates/socially-isolated/fed-starved",
         "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/agarose-plates/socially-isolated/starved-starved",
 
-
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/group-housed/fed-fed",
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/group-housed/fed-starved",
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/group-housed/starved-starved",
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/socially-isolated/fed-fed",
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/socially-isolated/fed-starved",
-        # "/Volumes/lab-windingm/home/users/cochral/LRS/AttractionRig/analysis/social-isolation/head-head/2/food-plates/socially-isolated/starved-starved",
-
     ]
 
 
@@ -5549,27 +6767,34 @@ if __name__ == "__main__":
 
         analysis = FedStarvedAnalysis(directory)
 
+        analysis.shorten(frame=1800)
 
-        # analysis.shorten(frame=1200) #filter for 20 minutes 
 
         # analysis.total_digging()
         # analysis.larvae_present_over_time() # run without digging mask!!!
         # analysis.file_summary()  # run without digging mask!!! 
 
 
-
         ## must do for agarose plates
         analysis.digging_mask()
         analysis.conversion()
-        analysis.filtering_files()
+        # analysis.ethograms() # run before filtering_files so files that never touched are included
+        # analysis.probability_of_contact() # run before filtering_files so videos that came within 5 mm but never touched are included
+        analysis.filtering_files(filtering_for='touching')
+
+        # analysis.head_head_interactions(window=60) # 60 s from first contact (h-h-explore.ipynb needs 60; default window is 10)
+
+        # analysis.first_interaction() #?
+        # analysis.post_first_interaction(window=20) # each larva frame by frame, -20 to +20 s around the first contact
 
 
-        analysis.probability_of_contact() 
+
         # analysis.interaction_types_closest() 
         # analysis.head_head_first_contact() # do i rly need this given i can do first and other below - think get rid off - get rid 
         # analysis.head_head_contacts_kinematics_over_time() 
         # analysis.head_head_contacts_kinematics_over_time_nocontacts(proximity_threshold=1.5, window=10) # better than above i believe 
         # analysis.head_head_contacts_kinematics_over_time_nocontacts(proximity_threshold=1.5, window=60) # better than above i believe 
+        analysis.head_head_contacts_kinematics_over_time_nocontacts_2(contact_threshold=1, end_threshold=1.5, window=10) # bout-anchored version of above, saves as ..._nocontacts_2_ref-window10.csv
         # analysis.head_approach_angle()
         # analysis.nearest_neighbour()
         # analysis.interaction_type_bout()
@@ -5587,14 +6812,16 @@ if __name__ == "__main__":
         # analysis.trajectories_before_figures(proximity_threshold=1.5, window=60)
 
 
-
-
         # analysis.head_head_interaction_type_over_time() #is this for rasta?
         # analysis.euclidean_distance()
         # analysis.angle()
         # analysis.speed()
         # analysis.acceleration()
         # analysis.movement_direction()
+
+
+        ## exploratory analysis
+        
 
 
 

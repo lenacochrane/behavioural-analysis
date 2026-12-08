@@ -1,0 +1,152 @@
+folder,video,track,frames,status,notes
+gh/f-f,2026-10-13_12-04-57_td11,,,check,proofread by Claude (v1 batch)
+gh/f-f,2026-10-13_12-06-38_td12,,,check,proofread by Claude (v1 batch); moved out of gh/f-f
+gh/f-f,2026-10-13_12-08-05_td13,track_1,162-225,done-check,fixed: track_1 was stuck on a wall mark while the larva crawled into the groove
+gh/f-s,2026-10-13_11-59-30_td8,,,check,proofread by Claude (v1 batch); moved out of gh/f-s
+gh/f-s,2026-10-13_12-01-15_td9,,,check,proofread by Claude (v1 batch); moved out of gh/f-s
+gh/f-s,2026-10-13_12-02-42_td10,,,check,proofread by Claude (v1 batch); moved out of gh/f-s
+gh/f-s,2026-10-13_12-12-44_td17,,,blocked,blue-lit: model found no larvae - needs re-tracking in SLEAP
+gh/f-s,2026-10-13_12-13-54_td14,,,do-not-edit,Lena: don't edit again. Contains fills of larvae seen through the wall (track_0 after it left; track_1 at the end)
+gh/f-s,2026-10-13_12-15-07_td15,,,check,proofread by Claude (v1 batch); moved out of gh/f-s
+gh/f-s,2026-10-13_12-16-40_td16,,,check,proofread by Claude (v1 batch); moved out of gh/f-s
+gh/s-s,2026-10-13_12-09-10_td18,both,,todo,remove fills of larvae seen through the wall (faint groove stretches; track_0 2805-2833); file moved - ask where it is
+gh/s-s,2026-10-13_12-09-35_td20,,,check,proofread by Claude (v1 batch); moved out of gh/s-s
+gh/s-s,2026-10-13_12-10-23_td19,,,check,proofread by Claude (v1 batch); moved out of gh/s-s
+si/f-f,2026-10-13_11-47-13_td1,,,check,proofread by Claude (v1 batch)
+si/f-f,2026-10-13_11-49-23_td2,,,check,proofread by Claude (v1 batch)
+si/s-s,2026-10-13_11-51-34_td3,,,check,proofread by Claude (v1 batch)
+si/s-s,2026-10-13_11-52-07_td4,,,check,proofread by Claude (v1 batch)
+si/f-s,2026-10-13_11-54-26_td5,track_1,1496-1852,done-check,added the return over the wall at 1496 (rest left empty: over the wall)
+si/f-s,2026-10-13_11-55-54_td6,,,check,proofread by Claude (v1 batch)
+si/f-s,2026-10-13_11-57-19_td7,,,check,proofread by Claude (v1 batch)
+si/f-s,2026-10-05_td3,,,blocked,Oct 5 blue-lit: model found no larvae - needs re-tracking in SLEAP
+gh/f-f,2026-10-20_15-33-51_td18,,,done-check,"v1: all model, identities linked, contacts checked by eye; nothing added"
+gh/f-f,2026-10-20_15-35-34_td19,,,done-check,v1: 5 single-frame fills checked; long outer-lip stretches kept (model) and flagged
+gh/f-f,2026-10-20_15-37-28_td20,,,done-check,REDONE on Lena's edited file (0-626 untouched): every gap after 626 filled on the larva in the dark wall (386 added); her track_1 2560-2568 was on the other larva -> relabelled track_0. No holes after 626.
+gh/f-s,2026-10-20_15-43-02_td14,,,ok,v1 + checked by eye: track_0 climbs over the lip 958-976 and sits outside; REMOVED its model predictions 977-1145 (outside dish) - check
+ (Lena: removal 977-1145 correct, it left)
+gh/f-s,2026-10-20_15-41-42_td15,,,done-check,v1 + checked by eye: track_1 over the wall ~2955; contact 421-424 interpolated; no holes
+gh/f-s,2026-10-20_15-40-10_td16,,,done-check,v1 + checked by eye: no leaving; 3 contact holes patched (interpolated); no holes
+gh/f-s,2026-10-20_15-38-52_td17,,,done-check,"v1 + checked by eye: track_0 over the wall ~3201; holes patched (183-216 + 1943-1959 tracked on the larva in the groove, 7 short contact gaps interpolated); 0-14 empty at start (brush); blue-lit"
+gh/s-s,2026-10-20_15-30-57_td11,,,done-check,v1 + checked by eye: track_0 over the lip at ~2413 (empty after); 3 contact fills left empty
+gh/s-s,2026-10-20_15-31-35_td12,,,done-check,v1 + checked by eye: track_0 over the lip ~1195; track_1 over ~1074 and back at 1216 (1074-1215 empty); 3418-3419 interpolated; no other holes
+gh/s-s,2026-10-20_15-32-08_td13,,,done-check,"v1 + checked by eye: track_0 over the lip ~2365, track_1 over ~2205 (empty after)"
+si/f-f,2026-10-20_15-17-08_td1,,,done-check,"v1 + checked by eye: track_0 over the lip ~3490, track_1 over ~2109 (empty after); no holes"
+si/f-f,2026-10-20_15-19-17_td2,,,done-check,"v1 model + wall fills: track_1 sits curled on the inner wall edge 357-1990 (1240 poses added on the larva, reflection ignored); over the lip ~2374; no holes"
+si/f-f,2026-10-20_15-20-45_td3,,,done-check,"v1 + checked by eye: no leaving, 25 small fills, no holes"
+si/f-s,2026-10-20_15-25-52_td7,,,done-check,"v1 + checked by eye: track_1 over the lip ~99, track_0 ~1847; no holes"
+si/f-s,2026-10-20_15-27-04_td8,,,done-check,v1 + checked by eye: track_0 over the lip ~2744; contacts checked; no holes
+si/f-s,2026-10-20_15-28-29_td9,,,done-check,"v1 + checked by eye: track_1 over the lip ~487, track_0 ~1273; no holes"
+si/f-s,2026-10-20_15-29-41_td10,,,done-check,v1 + checked by eye: track_0 over the lip ~3526; track_1 frames 0-1 empty (start); no other holes
+si/s-s,2026-10-20_15-21-43_td4,,,done-check,"v1 + checked by eye: track_0 over the lip ~176, track_1 ~1201; no holes"
+si/s-s,2026-10-20_15-22-40_td5,,,done-check,"merged into Lena's edited file: track_1 1590-1620 ADDED along the edge (outer gap) on the faint larva - Lena saw it move there; her edits untouched; track_0 over ~1989, track_1 over ~3435"
+si/s-s,2026-10-20_15-23-15_td6,,,done-check,"v1 + checked by eye: track_1 over the lip ~78, track_0 ~408; no holes"
+gh/f-f,2026-10-27_11-25-47_td11,,,done-check,v1 + checked by eye: track_0 over the lip ~1960-2005 (empty from 2001); lip runs of track_1 stay in the dish; no holes
+gh/f-f,2026-10-27_11-27-43_td12,,,done-check,v1 + checked by eye: track_0 over the lip ~1155 (empty from 1157; faint through the wall after); 2315 detection was a reflection; 4 short interps; no holes
+gh/f-f,2026-10-27_11-29-23_td10,,,done-check,"v1 + checked by eye: track_0 on the outer lip from ~354, over ~462 (empty from 463); track_1 curled beyond the lip 292-298 and back (kept - check); 369-372 interp slightly beside larva (flagged); no holes"
+gh/f-f,2026-10-28_11-44-20_td20,,,done-check,"v1 + dark-wall genfill + ~85 hand poses on the larva: 1205 wall poses added; track_0 over the lip ~2737 and back ~2795 (2737-2794 empty, outside model poses removed); track_1 3558-3592 maybe over the lip (kept - CHECK); low-confidence stretches flagged in CSV; no holes"
+gh/f-f,2026-10-28_11-46-22_td19,,,done-check,v1 + checked by eye: track_1 over the lip ~1110-1127 (empty after; outside detections ignored); contact 770-778 check; no holes
+gh/f-f,2026-10-28_11-48-21_td18,,,done-check,"v1 + checked by eye: track_0 over the lip ~124, track_1 ~412 (empty after); track_1 455-490 treated as outside (flagged); nothing added"
+gh/f-s,2026-10-27_11-31-07_td20,,,done-check,v1 + genfill + hand poses: IDENTITY FIX - model tracks swapped ~816-826 so names swapped for 0-821; track_1 736-762 and 3343-3384 tracked (not left); track_1 2421-2464 EMPTY unsure if over (flagged); track_0 2682-2707 interp along wall (flagged); added-pose jumps smoothed; no holes
+gh/f-s,2026-10-27_11-32-22_td19,,,done-check,"v1 + checked by eye: track_0 on the outer lip 449-558, over ~559 (empty after); no holes"
+gh/f-s,2026-10-27_11-33-39_td18,,,done-check,v1 + checked by eye: track_1 over the lip ~130-148 (empty after); no holes
+gh/f-s,2026-10-27_11-35-10_td17,,,done-check,"v1 + checked by eye: model track_0 at frame 1 was on the brush - 1-54 redone by hand on the larva; 55-77 re-interpolated; track_1 over ~2294 (empty after); frames 0-4 corrupted (empty, flagged); 2074-2083 contact interp partly off (flagged)"
+gh/f-s,2026-10-27_11-36-38_td16,,,done-check,"v1 + checked by eye: track_0 over the lip ~1495, REMOVED model poses 1556-1599 (outside), back ~1600; over again ~2434, back ~2547; possible identity swap 2800-2810 (flagged); no holes"
+gh/f-s,2026-10-28_11-49-49_td17,,,done-check,v1 + checked by eye: track_0 1583-1608 tracked by hand in the groove (not left); track_1 over the lip ~2497 (empty after); frames 0-12 corrupted (empty); no holes
+gh/f-s,2026-10-28_11-51-17_td16,,,done-check,v1 + checked by eye: track_1 over the lip ~2361 (empty after); track_0 along outer lip 442-484 interpolated on faint larva; no holes
+gh/f-s,2026-10-28_11-52-54_td15,,,done-check,"v1 + checked by eye: REMOVED model poses outside the lip: track_0 3180-3190 (gone after), track_1 605-610; identity 440-450 flagged; no holes"
+gh/f-s,2026-10-28_11-54-47_td14,,,done-check,v1 + checked by eye: no leaving; nothing added
+gh/s-s,2026-10-27_11-37-16_td13,,,done-check,"v1 + checked by eye: track_1 over the lip 84-95 (96-103 removed, seen through wall; empty from 96); track_0 3366-3397 out over the lip then back in groove at 3398 - kept (CHECK); no holes"
+gh/s-s,2026-10-27_11-37-43_td14,,,done-check,"v1 + checked by eye: track_1 straddles the outer lip 121-174 (model kept - CHECK if over from ~136/163), empty from 175; no holes"
+gh/s-s,2026-10-27_11-38-08_td15,,,done-check,v1 + checked by eye: track_0 over the lip 100-120 (empty from 121); no holes
+gh/s-s,2026-10-28_11-55-18_td11,,,done-check,v1 + checked by eye: no leaving; contact in wall 506-528 (519-524 interp); no holes
+gh/s-s,2026-10-28_11-56-07_td13,,,done-check,v1 + checked by eye: track_1 over the lip 152-174 (empty from 175); 2732-2806 detections were reflections; no holes
+gh/s-s,2026-10-28_11-56-37_td12,,,done-check,v1 + checked by eye: track_0 over ~2085-2100 (empty from 2102); track_1 over ~2414-2420 (empty from 2421); track_1 200-215 interp on faint larva (flagged); no holes
+si/f-f,2026-10-27_11-14-12_td5,,,done-check,v1 + checked by eye: track_0 over ~1160-1180 (empty from 1177); track_1 over ~2167-2183 (empty from 2181); track_1 892-926 and 1568-1581 re-placed on the larva (head/tail differs from model at 1567/1582 - check); no holes
+si/f-f,2026-10-27_11-16-12_td4,,,done-check,"v1 + checked by eye: track_0 over ~2015-2043 (empty from 2040); track_1 over ~716, back at 756 (719-755 empty), 756-811 placed by hand straddling lip, model pose 772 on a reflection replaced (flagged); track_1 over ~2620; no holes"
+si/f-f,2026-10-27_11-17-56_td3,,,done-check,v1 + checked by eye: track_0 over ~1771 (empty after); track_1 over ~3108 and back at 3242 (3107-3241 empty; identity of returning larva flagged); no holes
+si/f-f,2026-10-28_11-29-41_td10,,,done-check,"v1 + checked by eye, all model: track_0 gone from 1137, track_1 gone from 2768 (straddling kept); nothing added"
+si/f-f,2026-10-28_11-31-21_td9,,,done-check,v1 + checked by eye: no leaving; 1 interpolated frame; no holes
+si/f-f,2026-10-28_11-33-30_td8,,,done-check,"v1 + checked by eye: track_0 over ~2865-2880, REMOVED its poses 2880-2908 (outside), empty from 2880; contact 2795-2811 check; no holes"
+si/f-s,2026-10-27_11-20-53_td6,,,done-check,"v1 + checked by eye: track_1 over ~2196, 2197-2255 removed (faint in wall - unsure, flagged); IDENTITY FIX: 3294-end relabelled track_0, 3288-3293 interp; no holes"
+si/f-s,2026-10-27_11-22-36_td7,,,done-check,v1 + checked by eye: track_0 over ~977-1027 (empty after); track_1 frame 0 empty (start); no holes
+si/f-s,2026-10-27_11-23-38_td8,,,done-check,"v1 + checked by eye: track_0 over ~2399, track_1 over ~1875 (empty after); no holes"
+si/f-s,2026-10-28_11-35-27_td7,,,done-check,v1 + checked by eye: no leaving; track_0 resting at inner edge ~600-end is a real larva; contact 2840-2851 ok; no holes
+si/f-s,2026-10-28_11-37-13_td6,,,done-check,"v1 + checked by eye: track_1 over ~1104, track_0 over ~1993 (empty after); 993-994 interp ~10px behind larva (flagged); no holes"
+si/f-s,2026-10-28_11-38-46_td5,,,done-check,"v1 + checked by eye: track_0 outside the lip 1896-1953 (model removed), back ~1954, over for good ~2681; no holes"
+si/f-s,2026-10-28_11-40-10_td4,,,done-check,v1 + checked by eye: track_1 over ~1375 and hangs outside to ~1450 (1376-1456 removed - check return); track_0 over ~3150 (empty after); no holes
+si/s-s,2026-10-27_11-18-47_td1,,,done-check,v1 + checked by eye: track_1 over ~2184-2200 (empty from 2202; outside poses dropped); track_0 2654-2659 hand poses on faint larva at lip; no holes
+si/s-s,2026-10-27_11-19-12_td2,,,done-check,"v1 + checked by eye: no leaving; track_1 along outer lip 166-275, 239-268 placed by hand on the larva; no holes"
+si/s-s,2026-10-27_11-19-35_td9,,,done-check,v1 + checked by eye: no leaving; 30 short fills; no holes
+si/s-s,2026-10-28_11-41-05_td3,,,done-check,v1 + checked by eye: no leaving; 10 fills; no holes
+si/s-s,2026-10-28_11-41-38_td2,,,done-check,"v1 + checked by eye: track_0 over ~2632-2642 (empty from 2643, never returns); no holes"
+si/s-s,2026-10-28_11-42-17_td1,,,done-check,v1 + checked by eye: no leaving; contact 3270-3278 check; no holes
+si/f-f,2026-11-03_14-11-59_td1,,,done-check,v1 + checked by eye: all model; track_1 over the lip ~422-436 (empty from 436); no holes
+si/f-f,2026-11-03_14-14-23_td2,,,done-check,"v1 + checked by eye: track_0 over the wall ~460, back ~772, over again ~2982; REMOVED outside poses 460-771 and 2982-3185; 3050-3066 straddles from outside, kept empty (flagged); track_1 over ~2227; no holes"
+si/s-s,2026-11-03_14-21-10_td3,,,done-check,v1 + checked by eye: IDENTITY FIX from 1553 (v1 had continued track_1 as track_0); track_0 over ~392-400 (empty after); track_1 over ~3213 (3213-3218 removed); 2689-2729 rearing over lip re-interpolated (flagged); no holes
+si/s-s,2026-11-03_14-21-35_td4,,,done-check,"v1 + checked by eye: track_1 over the lip ~186-202 (straddling kept), empty from 202; 5 small fills; no holes"
+si/f-s,2026-11-03_14-16-29_td7,,,done-check,"v1 + checked by eye: track_0 over ~199-214 (empty from 215), model 181-196 on a wall mark replaced by interpolation (flagged); track_1 over ~664-681, REMOVED 682-766 hanging outside; no holes"
+si/f-s,2026-11-03_14-18-08_td5,,,done-check,v1 + checked by eye: track_0 over ~1560-1567 (empty from 1568); off-larva fills re-interpolated; 558-569 and 877-904 approximate (flagged); no holes
+si/f-s,2026-11-03_14-20-22_td6,,,done-check,"v1 + checked by eye: track_0 over ~2265-2285 (empty from 2286); track_1 184-188 re-interpolated (contact + corrupted frames, flagged); no holes"
+gh/f-f,2026-11-03_14-23-59_td8,,,done-check,v1 + checked by eye: no leaving; 6 contacts ok; 9 short interps; no holes
+gh/f-f,2026-11-03_14-25-53_td9,,,done-check,"v1 + checked by eye: no leaving; contact 2730-2736 in the groove (identities by movement, flagged); no holes"
+gh/f-f,2026-11-03_14-27-44_td10,,,done-check,"v1 + checked by eye: track_1 on the outer lip 930-1011, over ~1012 (empty after); no holes"
+gh/s-s,2026-11-03_14-33-50_td11,,,done-check,"v1 + checked by eye: track_1 over ~1883-1893, empty 1897-2007, back over the lip 2008 (straddling to ~2028 - check); no holes"
+gh/s-s,2026-11-03_14-34-20_td12,,,done-check,"v1 + checked by eye: track_0 over ~1882, REMOVED 1884-1920 hanging outside (empty from 1884); track_1 over ~2816 (empty after); no holes"
+gh/s-s,2026-11-03_14-34-57_td13,,,done-check,v1 + checked by eye: track_0 over ~688-703 (empty from 704); track_1 over ~1730 (empty from 1731; hanging outside 2141-2556 not tracked); no holes
+gh/s-s,2026-11-03_14-35-19_td14,,,done-check,"v1 + hand poses: track_0 1492-1535 added by hand in the dark groove, over the lip ~1535 (empty from 1536); track_1 1386-1399 and 1424-1441 re-placed on the larva; head/tail differs from model at 1441/1442; no holes"
+gh/f-s,2026-11-03_14-29-28_td20,,,done-check,"v1 + hand poses: track_0 over ~250-284 (empty from 284); track_1 3190-3217 tracked by hand (crawls back from the outer gap, not left); track_1 3306-3388 EMPTY - UNSURE if over (flagged); hand poses 2872-2914 and 1118-1123; no holes"
+gh/f-s,2026-11-03_14-31-24_td19,,,done-check,"v1 + checked by eye: track_0 over ~3216-3232 (3233-3252 removed, seen through wall); track_1 over ~2584-2599 (empty from 2602); 1241 set between model poses 54 px apart (flagged); no holes"
+gh/f-s,2026-11-03_14-32-53_td18,,,done-check,v1 + checked by eye: no leaving; track_1 1389-1428 placed by hand (v1 lost it in the outer groove / put it on a wall spot); no holes
+gh/f-s,2026-11-03_14-37-28_td17,,,done-check,"v1 + checked by eye: model frames 0-1 on the brush - 0-13 of both tracks re-placed on the larvae; track_1 1371-1390 re-placed at the lip, over ~3105 (empty after); head/tail differs from model at 6/7 and 1370/1371; no holes"
+gh/f-s,2026-11-03_14-38-41_td16,,,done-check,v1 + checked by eye: no leaving; contact 1286-1313 ok; no holes
+gh/f-s,2026-11-03_14-39-55_td15,,,done-check,"v1 + checked by eye: track_0 along the outer lip 30-107, over ~108 (empty after); no holes"
+si/f-f,2026-11-10_11-53-38_td1,,,done-check,"v1 + checked by eye: TRACK NAMES FIXED around 1689-1713 (v1 split track_1 into a leave + track_0 return); track_0 over the lip ~557-563 (empty from 564); REMOVED model poses lying outside the lip that came back: track_0 224-238, track_1 2600-2637 (check); track_0 428-467 hand poses on faint larva; track_1 1701-1712 faint in groove (flagged); no holes"
+si/f-f,2026-11-10_11-55-15_td2,,,done-check,v1 + checked by eye: track_0 over ~583-586 (empty from 587); track_1 over ~2704 (empty from 2705; model 2732-2752 outside removed); track_1 1921-1927 re-interpolated in groove; no holes
+si/s-s,2026-11-10_12-02-09_td6,,,done-check,v1 + checked by eye: no leaving; track_1 140-142 re-interpolated; 11 contacts ok; track_0 2595-2634 folded model poses kept; no holes
+si/s-s,2026-11-10_12-02-37_td5,,,done-check,v1 + checked by eye: no leaving; track_1 244-250 interpolated in the groove; no holes
+si/s-s,2026-11-10_12-03-05_td4,,,done-check,"v1 + checked by eye: track_0 over the wall ~140, REMOVED 140-194 lying outside (empty from 140, check); track_1 over ~3031 (empty after); 654-655 short interps flagged; no holes"
+si/s-s,2026-11-10_12-03-54_td3,,,done-check,"v1 + checked by eye, all model: no leaving; contacts ok; nothing added"
+si/f-s,2026-11-10_11-56-52_td10,,,done-check,v1 + checked by eye: track_0 over the wall ~2427 and back at 2508 (2428-2507 empty); 21 short interps; no holes
+si/f-s,2026-11-10_11-58-28_td9,,,done-check,v1 + checked by eye: no leaving; contacts 112-124 and 3495-3503 identities uncertain (flagged); no holes
+si/f-s,2026-11-10_11-59-43_td8,,,done-check,v1 + checked by eye: track_0 over the wall ~2906 (empty after); contact 1362-1364 track_1 interp lies on track_0's tail (flagged); no holes
+si/f-s,2026-11-10_12-01-41_td7,,,done-check,v1 + checked by eye: track_0 over the wall ~641 (empty after); reflections at 1695-1721 and 2951-2957 not used; no holes
+gh/f-f,2026-11-24_12-13-21_td11,,,done-check,v1 + checked by eye: no leaving; track_1 pokes over the outer lip 488-542 and 2420-2450 and comes back (straddling kept - flagged); no holes
+gh/f-f,2026-11-24_12-15-20_td10,,,done-check,v1 + checked by eye: no leaving; many contacts along the wall (flagged); no holes
+gh/f-f,2026-11-25_15-21-40_td10,,,done-check,"v1 + checked by eye: STATIC DARK MARK on the wall at (470,1142) - both v1 tracks had stuck to it for long stretches; its predictions dropped and re-tracked; track_0 2342-2345/2348-2349 model poses on the mark removed+interpolated; track_0 2356-2382 and track_1 1870-1880 fills where the larva crosses the wall beside the mark (check); no leaving; no holes"
+gh/f-f,2026-11-25_15-23-13_td11,,,done-check,"v1 + checked by eye: track_1 along the outer lip 3030-3108, over the wall ~3110 (empty from 3113); no holes"
+gh/f-s,2026-11-24_12-19-52_td9,,,done-check,v1 + checked by eye: no leaving; short lip runs kept; no holes
+gh/f-s,2026-11-24_12-21-43_td12,,,done-check,v1 + checked by eye: no leaving; track_0 straddles the outer lip 1796-1836 and 3374-3388 and comes back (kept - flagged); no holes
+gh/f-s,2026-11-24_12-23-14_td13,,,done-check,"v1 + checked by eye: no leaving; track_1 curled in the groove 1896-1911 unfolds onto the agar at 1912 (42 px model jump - same larva, check); lip straddles kept; no holes"
+gh/f-s,2026-11-24_12-24-26_td14,,,done-check,"v1 + checked by eye: dark wide wall - track_0 has 371 added poses on the faint larva in the wall; 1445-1482 v1 rim poses pointed out over the lip -> replaced by interpolation along the groove (check); track_0 on the lip 2160-2191, over ~2190 (empty from 2192); no holes"
+gh/f-s,2026-11-25_15-11-55_td14,,,done-check,"v1 + checked by eye: no leaving; dark wall - ~350 added poses on the faint larvae in the wall (long ones checked: track_0 3253-3268/3381-3396, track_1 3074-3106/3398-3418 - check); no holes"
+gh/f-s,2026-11-25_15-13-15_td15,,,done-check,"v1 + checked by eye: track_1 on the outer lip 2798-2815, over ~2812 (empty from 2816, faint through the wall after); no holes"
+gh/f-s,2026-11-25_15-14-18_td13,,,done-check,"v1 + checked by eye: track_0 straddles the outer lip 2188-2235 (model kept), over ~2235 (empty from 2236) - CHECK whether already over from ~2215; no holes"
+gh/f-s,2026-11-25_15-15-33_td12,,,done-check,"v1 + checked by eye: track_1 on the outer lip 506-540, over ~540 (empty from 541); 155-166 lip excursion comes back (kept); no holes"
+gh/s-s,2026-11-24_12-16-22_td16,,,done-check,"v1 + checked by eye: track_1 on/over the outer lip 109-151 (model kept; larva hard to see 112-132 - CHECK if over from ~112), empty from 152; track_0 lies along the outer lip 1528-1660 and comes back (kept - check); no holes"
+gh/s-s,2026-11-24_12-16-51_td17,both,0-28,done-check,"Lena: both larvae present from frame 0 (blue-lit start) - ADDED track_0 0-13 and track_1 0-28 on the larvae (blob poses, head-first by movement; model head at track_0 14-16 points backwards, kept); rest unchanged: track_1 fades in the groove ~67 (unsure), track_0 over ~153"
+gh/s-s,2026-11-24_12-17-14_td18,,,done-check,"v1 + checked by eye: track_1 over the lip ~105, track_0 over ~250; dish empty after; nothing added"
+gh/s-s,2026-11-24_12-17-38_td19,,,done-check,"v1 + checked by eye: track_0 over the lip ~171; track_1 straddles 1636-1655 (kept), REMOVED 1656-1696 hanging outside over the lip (empty from 1656 - check); no holes"
+gh/s-s,2026-11-24_12-17-56_td20,,,done-check,"v1 + checked by eye: track_0 along the lip, over ~86; track_1 into the groove ~20, only faint at the lip 24-~92 - LEFT EMPTY from 24 (UNSURE - check); dish empty after ~95"
+gh/s-s,2026-11-24_12-18-17_td15,,,done-check,v1 + checked by eye: track_1 over the lip ~122 (empty from 123); track_0 rears over the lip 986-1044 and comes back (kept); no holes
+gh/s-s,2026-11-25_15-03-44_td20,track_0,"1874-1955, 2780-2813",done-check,"REDONE on Lena's edited file (her edits untouched): Lena - track_0 did NOT leave; 116 poses added along the side (outer gap at the lip) on the faint moving larva, head-first by movement (1874-1955: 82, 2780-2813: 34); track_1 over ~2377; no holes"
+gh/s-s,2026-11-25_15-04-24_td19,,,done-check,v1 + checked by eye: track_0 over the lip ~3444 (empty from 3445); no holes
+gh/s-s,2026-11-25_15-04-41_td18,,,done-check,"v1 + checked by eye: track_0 over the lip ~592 (empty from 593); track_1 along the outer lip 725-758 and back (kept), over ~3416; no holes"
+gh/s-s,2026-11-25_15-05-10_td16,,,done-check,"v1 + checked by eye: track_1 over the lip ~2836 (empty from 2837); track_0 in the groove/lip 3036-3204, back on the agar 3204-3206 (32 px model jump, same larva - check); no holes"
+gh/s-s,2026-11-25_15-05-35_td17,,,done-check,"v1 + checked by eye: blue-lit start, model empty 0-5 / 0-25 (flagged); no leaving; track_1 1087-1115 interpolated along the outer lip on a small dark spot (check it did not go over); no holes"
+si/f-f,2026-11-24_12-02-03_td1,,,done-check,"v1 + checked by eye: track_0 over the lip ~697, back over at 832 (698-831 empty); over again ~1149 - REMOVED 1149-1207 model+fills hanging/crawling outside (empty from 1149 - check); track_1 no leaving; no holes"
+si/f-f,2026-11-24_12-03-55_td2,,,done-check,"v1 + checked by eye: track_1 fades at the outer edge ~1043, track_0 ~1154 (empty after; dish empty); nothing added"
+si/f-f,2026-11-25_15-17-53_td8,,,done-check,"v1 + checked by eye: track_0 straddles the lip 1480-1504, over ~1505 - REMOVED 1505-1568 outside the lip (empty from 1505 - check); track_1 no leaving; no holes"
+si/f-f,2026-11-25_15-19-42_td9,,,done-check,v1 + checked by eye: no leaving; short lip excursions kept; no holes
+si/f-s,2026-11-24_12-08-34_td5,,,done-check,"v1 + checked by eye: TRACK NAMES FIXED at 2799 (v1 ended track_0 at 2798 and restarted the same larva as track_1) - track_0 now continuous to the end; track_1 on the lip ~1310, over ~1338 - REMOVED 1338-1363 lying outside (empty from 1338 - check); no holes"
+si/f-s,2026-11-24_12-10-32_td3,,,done-check,"v1 + checked by eye: track_0 over the lip ~642 (empty from 643); track_1 many lip straddles, all come back (kept); no holes"
+si/f-s,2026-11-25_15-08-08_td7,,,done-check,v1 + checked by eye: track_0 faint at/over the lip 1580-1603 and back ~1606 (model kept - CHECK); over ~2892 (empty from 2893); no holes
+si/f-s,2026-11-25_15-08-47_td6,,,done-check,"v1 + checked by eye: track_0 lies along the outside of the lip 1769-1796 and comes back (model kept - check), over ~1858 (empty from 1859); no holes"
+si/f-s,2026-11-25_15-10-00_td5,,,done-check,"v1 + checked by eye: no leaving; all model; static debris spot at (676,218) not used by the tracks; no holes"
+si/s-s,2026-11-24_12-05-55_td8,,,done-check,"v1 + checked by eye: track_1 over the lip ~199, track_0 on the lip 1871-1913 (head out 1886-1894) over ~1913 (empty after); no holes"
+si/s-s,2026-11-24_12-06-01_td7,,,done-check,v1 + checked by eye: no leaving; many lip straddles kept; track_0 3597-3599 model lost it in the wall at the very end - last pose held (check); no holes
+si/s-s,2026-11-24_12-06-31_td6,,,done-check,"v1 + checked by eye: track_0 over the lip ~995; track_1 lies along the outside of the lip 1560-1629 and comes back (model kept - check), over ~2730; no holes"
+si/s-s,2026-11-25_15-01-30_td4,,,done-check,"v1 + checked by eye: track_1 on the lip (head out) 2421-2467, over ~2467 (empty from 2468); no holes"
+si/s-s,2026-11-25_15-01-51_td3,,,done-check,"v1 + checked by eye: track_1 over the lip ~493; track_0 straddles/curls on the lip 2047-2165 (kept - check), REMOVED 2166-2218 faint outside beyond the lip (empty from 2166 - check); no holes"
+si/s-s,2026-11-25_15-02-15_td1,,,done-check,v1 + checked by eye: track_0 over the lip ~116; track_1 rears over the lip 3215-3249 and back (kept); no holes
+si/s-s,2026-11-25_15-02-41_td2,,,done-check,v1 + checked by eye: track_0 over the lip ~132 (empty from 133); no holes
